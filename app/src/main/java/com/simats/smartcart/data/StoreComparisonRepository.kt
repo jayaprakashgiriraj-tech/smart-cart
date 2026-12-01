@@ -59,15 +59,13 @@ data class ProductStoreComparison(
     val productId: String,
     val productName: String,
     val basePriceFormatted: String,
-    val cheaperStore: String, // "Amazon", "Flipkart", "Croma", "Reliance Digital", or "None"
+    val cheaperStore: String, // "Amazon", "Flipkart", or "None"
     val savings: Int,
     val savingsFormatted: String,
     val verdict: String,
     val amazon: StorePriceInfo,
     val flipkart: StorePriceInfo,
-    val croma: StorePriceInfo,
-    val relianceDigital: StorePriceInfo,
-    val allStores: List<StorePriceInfo> = listOf(amazon, flipkart, croma, relianceDigital),
+    val allStores: List<StorePriceInfo> = listOf(amazon, flipkart),
     val comparisonAvailable: Boolean = false,
     val status: String = "success",
     val message: String? = null,
@@ -151,12 +149,6 @@ object StoreComparisonRepository {
             openFlipkart(context, url, productName)
         } else if (lowerUrl.contains("amazon.") || lowerPkg.contains("amazon")) {
             openAmazon(context, url, productName)
-        } else if (lowerUrl.contains("croma.com") || lowerPkg.contains("croma")) {
-            Toast.makeText(context, "Opening Croma Store...", Toast.LENGTH_SHORT).show()
-            openGenericUrl(context, url)
-        } else if (lowerUrl.contains("reliancedigital.in") || lowerPkg.contains("reliance")) {
-            Toast.makeText(context, "Opening Reliance Digital...", Toast.LENGTH_SHORT).show()
-            openGenericUrl(context, url)
         } else {
             openGenericUrl(context, url)
         }
@@ -408,8 +400,6 @@ object StoreComparisonRepository {
         val searchUrl = when (shortName) {
             "Amazon" -> "https://www.amazon.in/s?k=" + encodeQueryParam(productName)
             "Flipkart" -> "https://www.flipkart.com/search?q=" + encodeQueryParam(productName)
-            "Croma" -> "https://www.croma.com/searchB?q=" + encodeQueryParam(productName)
-            "Reliance Digital", "Reliance" -> "https://www.reliancedigital.in/search?q=" + encodeQueryParam(productName)
             else -> "https://www.google.com/search?q=" + encodeQueryParam("$productName $shortName")
         }
         return Pair(searchUrl, RetailerLinkType.SEARCH_FALLBACK)
@@ -565,46 +555,9 @@ object StoreComparisonRepository {
         )
     }
 
-    private fun createAuxiliaryStore(
-        storeName: String,
-        shortName: String,
-        appPackage: String,
-        accentColor: String,
-        searchUrl: String,
-        product: Product
-    ): StorePriceInfo {
-        return StorePriceInfo(
-            storeName = storeName,
-            shortName = shortName,
-            productTitle = product.name,
-            price = 0,
-            formattedPrice = "Unavailable",
-            originalPrice = 0,
-            formattedOriginalPrice = "—",
-            discountPercent = "",
-            isCheapest = false,
-            rating = "—",
-            ratingsCount = "",
-            delivery = "Direct search only",
-            seller = "—",
-            offer = "",
-            buyUrl = searchUrl,
-            appPackage = appPackage,
-            accentColorHex = accentColor,
-            available = false,
-            dataSource = "unsupported",
-            isStale = false,
-            rawPrice = null,
-            isCheapestNullable = null,
-            linkType = RetailerLinkType.SEARCH_FALLBACK
-        )
-    }
-
     fun createInitialComparison(product: Product): ProductStoreComparison {
         val amz = parseSingleStore(null, "Amazon India", "Amazon", "com.amazon.mShop.android.shopping", "#FF9900", product)
         val flp = parseSingleStore(null, "Flipkart", "Flipkart", "com.flipkart.android", "#2874F0", product)
-        val croma = createAuxiliaryStore("Croma", "Croma", "com.croma", "#00B4B4", "https://www.croma.com/searchB?q=" + Uri.encode(product.name), product)
-        val reliance = createAuxiliaryStore("Reliance Digital", "Reliance", "com.reliancedigital", "#E42529", "https://www.reliancedigital.in/search?q=" + Uri.encode(product.name), product)
 
         return ProductStoreComparison(
             productId = product.id,
@@ -616,9 +569,7 @@ object StoreComparisonRepository {
             verdict = "Checking live marketplace prices...",
             amazon = amz,
             flipkart = flp,
-            croma = croma,
-            relianceDigital = reliance,
-            allStores = listOf(amz, flp, croma, reliance),
+            allStores = listOf(amz, flp),
             comparisonAvailable = false,
             status = "initial",
             message = "Checking live marketplace prices...",
@@ -631,8 +582,6 @@ object StoreComparisonRepository {
     private fun createNetworkErrorComparison(product: Product, errorMessage: String): ProductStoreComparison {
         val amz = parseSingleStore(null, "Amazon India", "Amazon", "com.amazon.mShop.android.shopping", "#FF9900", product)
         val flp = parseSingleStore(null, "Flipkart", "Flipkart", "com.flipkart.android", "#2874F0", product)
-        val croma = createAuxiliaryStore("Croma", "Croma", "com.croma", "#00B4B4", "https://www.croma.com/searchB?q=" + Uri.encode(product.name), product)
-        val reliance = createAuxiliaryStore("Reliance Digital", "Reliance", "com.reliancedigital", "#E42529", "https://www.reliancedigital.in/search?q=" + Uri.encode(product.name), product)
 
         return ProductStoreComparison(
             productId = product.id,
@@ -644,9 +593,7 @@ object StoreComparisonRepository {
             verdict = errorMessage,
             amazon = amz,
             flipkart = flp,
-            croma = croma,
-            relianceDigital = reliance,
-            allStores = listOf(amz, flp, croma, reliance),
+            allStores = listOf(amz, flp),
             comparisonAvailable = false,
             status = "offline",
             message = errorMessage,
@@ -680,24 +627,6 @@ object StoreComparisonRepository {
             defaultShortName = "Flipkart",
             defaultPackage = "com.flipkart.android",
             defaultAccent = "#2874F0",
-            product = product
-        )
-
-        val croma = createAuxiliaryStore(
-            storeName = "Croma",
-            shortName = "Croma",
-            appPackage = "com.croma",
-            accentColor = "#00B4B4",
-            searchUrl = "https://www.croma.com/searchB?q=" + Uri.encode(product.name),
-            product = product
-        )
-
-        val reliance = createAuxiliaryStore(
-            storeName = "Reliance Digital",
-            shortName = "Reliance",
-            appPackage = "com.reliancedigital",
-            accentColor = "#E42529",
-            searchUrl = "https://www.reliancedigital.in/search?q=" + Uri.encode(product.name),
             product = product
         )
 
@@ -735,7 +664,7 @@ object StoreComparisonRepository {
         val basePriceFormatted = productObj?.optString("base_price_formatted") ?: product.price
 
         // Sort available stores first, then by price
-        val allStores = listOf(amz, flp, croma, reliance).sortedWith(
+        val allStores = listOf(amz, flp).sortedWith(
             compareBy({ !it.available }, { if (it.price > 0) it.price else Int.MAX_VALUE })
         )
 
@@ -753,8 +682,6 @@ object StoreComparisonRepository {
             verdict = verdict,
             amazon = amz,
             flipkart = flp,
-            croma = croma,
-            relianceDigital = reliance,
             allStores = allStores,
             comparisonAvailable = hasComparison,
             status = status,
@@ -848,58 +775,6 @@ object StoreComparisonRepository {
             linkType = flpLinkType
         )
 
-        val croma = StorePriceInfo(
-            storeName = "Croma",
-            shortName = "Croma",
-            productTitle = productName,
-            price = 0,
-            formattedPrice = "Unavailable",
-            originalPrice = 0,
-            formattedOriginalPrice = "—",
-            discountPercent = "",
-            isCheapest = false,
-            rating = "—",
-            ratingsCount = "",
-            delivery = "Direct search only",
-            seller = "—",
-            offer = "",
-            buyUrl = "https://www.croma.com/searchB?q=" + Uri.encode(productName),
-            appPackage = "com.croma",
-            accentColorHex = "#00B4B4",
-            available = false,
-            dataSource = "unsupported",
-            isStale = false,
-            rawPrice = null,
-            isCheapestNullable = null,
-            linkType = RetailerLinkType.SEARCH_FALLBACK
-        )
-
-        val reliance = StorePriceInfo(
-            storeName = "Reliance Digital",
-            shortName = "Reliance",
-            productTitle = productName,
-            price = 0,
-            formattedPrice = "Unavailable",
-            originalPrice = 0,
-            formattedOriginalPrice = "—",
-            discountPercent = "",
-            isCheapest = false,
-            rating = "—",
-            ratingsCount = "",
-            delivery = "Direct search only",
-            seller = "—",
-            offer = "",
-            buyUrl = "https://www.reliancedigital.in/search?q=" + Uri.encode(productName),
-            appPackage = "com.reliancedigital",
-            accentColorHex = "#E42529",
-            available = false,
-            dataSource = "unsupported",
-            isStale = false,
-            rawPrice = null,
-            isCheapestNullable = null,
-            linkType = RetailerLinkType.SEARCH_FALLBACK
-        )
-
         return ProductStoreComparison(
             productId = productId,
             productName = productName,
@@ -910,9 +785,7 @@ object StoreComparisonRepository {
             verdict = "Offline catalog reference. Live comparison requires active network connection.",
             amazon = amz,
             flipkart = flp,
-            croma = croma,
-            relianceDigital = reliance,
-            allStores = listOf(amz, flp, croma, reliance),
+            allStores = listOf(amz, flp),
             comparisonAvailable = false,
             status = "offline_catalog",
             message = "Offline catalog reference. Live comparison requires active network connection.",

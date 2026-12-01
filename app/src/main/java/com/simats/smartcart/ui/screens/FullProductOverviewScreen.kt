@@ -999,64 +999,6 @@ fun FullProductOverviewScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Direct Open Croma & Reliance Digital Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        StoreComparisonRepository.openStoreProduct(
-                            context = context,
-                            url = storeComp.croma.buyUrl,
-                            packageName = storeComp.croma.appPackage,
-                            productName = product.name
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFF00B4B4)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF007E7E)),
-                    contentPadding = PaddingValues(horizontal = 6.dp)
-                ) {
-                    Text(
-                        text = "Search on Croma ↗",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        StoreComparisonRepository.openStoreProduct(
-                            context = context,
-                            url = storeComp.relianceDigital.buyUrl,
-                            packageName = storeComp.relianceDigital.appPackage,
-                            productName = product.name
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE42529)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC61C20)),
-                    contentPadding = PaddingValues(horizontal = 6.dp)
-                ) {
-                    Text(
-                        text = "Search on Reliance ↗",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
-
             Spacer(modifier = Modifier.height(10.dp))
 
             // Action Buttons (Wishlist & Compare)

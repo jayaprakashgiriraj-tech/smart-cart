@@ -105,8 +105,6 @@ class StoreComparisonSafetyTest {
             verdict = "Live marketplace price quotes could not be retrieved from Amazon or Flipkart.",
             amazon = amzUnavailable,
             flipkart = flpUnavailable,
-            croma = amzUnavailable.copy(storeName = "Croma", shortName = "Croma"),
-            relianceDigital = amzUnavailable.copy(storeName = "Reliance Digital", shortName = "Reliance"),
             comparisonAvailable = false,
             status = "unavailable",
             message = "Live marketplace price quotes could not be retrieved from Amazon or Flipkart.",
@@ -200,8 +198,6 @@ class StoreComparisonSafetyTest {
             verdict = "Flipkart live quote is currently unavailable. Displaying genuine Amazon pricing.",
             amazon = amzLive,
             flipkart = flpUnavailable,
-            croma = flpUnavailable,
-            relianceDigital = flpUnavailable,
             comparisonAvailable = false, // Live comparison verdict requires BOTH stores
             status = "success",
             message = "Flipkart live quote is currently unavailable. Displaying genuine Amazon pricing.",

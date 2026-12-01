@@ -245,7 +245,7 @@ fun PriceTrackingScreen(
                     text = if (history.isError) {
                         "Connection offline · ${history.lastUpdatedText}"
                     } else {
-                        "Live store sync: Amazon, Flipkart & Croma · ${history.lastUpdatedText}"
+                        "Live store sync: Amazon & Flipkart · ${history.lastUpdatedText}"
                     },
                     fontSize = 11.sp,
                     color = bannerTint,

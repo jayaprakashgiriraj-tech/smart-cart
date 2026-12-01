@@ -2,8 +2,6 @@ package com.simats.smartcart.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,8 +59,6 @@ fun AmazonFlipkartCompareCard(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         border = BorderStroke(1.dp, Color(0xFFE2E6F5))
     ) {
-        var viewMode by remember { mutableIntStateOf(0) } // 0 = List Matrix (All Stores), 1 = Side-by-Side Cards
-
         val amzLive = comparison.amazon.available &&
                 (comparison.amazon.rawPrice ?: 0) > 0 &&
                 !comparison.amazon.isStale &&
@@ -105,7 +101,7 @@ fun AmazonFlipkartCompareCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = "Multi-Store Price Matrix",
+                            text = "Amazon & Flipkart Price Matrix",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1E2135),
@@ -113,7 +109,7 @@ fun AmazonFlipkartCompareCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Amazon · Flipkart · Croma · Reliance",
+                            text = "Amazon · Flipkart",
                             fontSize = 11.sp,
                             color = Color(0xFF7A8398),
                             maxLines = 1,
@@ -133,7 +129,7 @@ fun AmazonFlipkartCompareCard(
                     comparison.amazon.dataSource == "database_cache" || comparison.flipkart.dataSource == "database_cache" -> StatusBadgeConfig("Cached", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
                     comparison.status == "offline" -> StatusBadgeConfig("Offline", Color(0xFF8A94A6), Color(0xFFF0F2FA), Color(0xFFE0E4F0), Color(0xFF5A6478))
                     comparison.status == "initial" -> StatusBadgeConfig("Checking...", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
-                    else -> StatusBadgeConfig("Unavailable", Color(0xFF9AA4B8), Color(0xFFF5F6FA), Color(0xFFE2E6F0), Color(0xFF7A8398))
+                    else -> StatusBadgeConfig("Direct Links", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
                 }
 
                 Surface(
@@ -223,14 +219,25 @@ fun AmazonFlipkartCompareCard(
                     }
                 }
             } else {
-                // Neutral Informational Card when comparison is unavailable
+                // Neutral Informational Card when live two-store verdict is not active
                 val infoTitle = when {
-                    amzLive && !flpLive -> "Genuine Amazon Quote Available"
-                    flpLive && !amzLive -> "Genuine Flipkart Quote Available"
+                    amzLive && !flpLive -> "Amazon Live Price"
+                    flpLive && !amzLive -> "Flipkart Live Price"
                     comparison.amazon.available && comparison.flipkart.available -> "Store Quotes for Reference"
-                    comparison.status == "offline" -> "Connection Offline"
-                    comparison.status == "initial" -> "Checking Marketplace Prices..."
-                    else -> "Marketplaces Currently Unavailable"
+                    comparison.status == "offline" -> "Offline Mode"
+                    comparison.status == "initial" -> "Checking Store Prices..."
+                    else -> "Amazon & Flipkart Prices"
+                }
+
+                val infoSubtitle = when {
+                    amzLive && !flpLive -> "Displaying genuine Amazon pricing. Open Flipkart below to check current price."
+                    flpLive && !amzLive -> "Displaying genuine Flipkart pricing. Open Amazon below to check current price."
+                    comparison.status == "offline" -> "Open Amazon or Flipkart below to check current store pricing."
+                    comparison.status == "initial" -> "Fetching latest Amazon & Flipkart quotes..."
+                    comparison.verdict.contains("unavailable", ignoreCase = true) ->
+                        "Open Amazon or Flipkart below to check current store pricing and offers."
+                    comparison.verdict.isNotBlank() -> comparison.verdict
+                    else -> "Open Amazon or Flipkart below to check current store pricing."
                 }
 
                 Surface(
@@ -267,14 +274,12 @@ fun AmazonFlipkartCompareCard(
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF1E2135)
                             )
-                            if (comparison.verdict.isNotBlank()) {
-                                Text(
-                                    text = comparison.verdict,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF5A6478),
-                                    lineHeight = 15.sp
-                                )
-                            }
+                            Text(
+                                text = infoSubtitle,
+                                fontSize = 11.sp,
+                                color = Color(0xFF5A6478),
+                                lineHeight = 15.sp
+                            )
                         }
                     }
                 }
@@ -311,416 +316,87 @@ fun AmazonFlipkartCompareCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // View Mode Toggle (All Stores List vs Cards)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (amzLive && flpLive && comparison.isLiveComparison) "Live Store Prices (4 Stores)" else "Store Price Quotes (4 Stores)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E2135)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFF0F2FA))
-                        .padding(2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (viewMode == 0) Color.White else Color.Transparent)
-                            .clickable { viewMode = 0 }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "All Stores",
-                            fontSize = 10.sp,
-                            fontWeight = if (viewMode == 0) FontWeight.Bold else FontWeight.Medium,
-                            color = if (viewMode == 0) Color(0xFF5050F0) else Color(0xFF7A8398)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (viewMode == 1) Color.White else Color.Transparent)
-                            .clickable { viewMode = 1 }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Cards",
-                            fontSize = 10.sp,
-                            fontWeight = if (viewMode == 1) FontWeight.Bold else FontWeight.Medium,
-                            color = if (viewMode == 1) Color(0xFF5050F0) else Color(0xFF7A8398)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = if (amzLive && flpLive && comparison.isLiveComparison) "Live Store Prices" else "Amazon & Flipkart",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1E2135)
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (viewMode == 0) {
-                // BUYHATKE ALL 4 STORES MATRIX (All visible at once)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    comparison.allStores.forEach { store ->
-                        val isLowestStore = hasValidComparison &&
-                                store.isCheapest &&
-                                store.available &&
-                                store.isCheapestNullable == true &&
-                                (store.rawPrice ?: 0) > 0
+            // Amazon & Flipkart Store Cards (Side-by-Side)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(comparison.amazon, comparison.flipkart).forEach { store ->
+                    val isLowestStore = hasValidComparison &&
+                            store.isCheapest &&
+                            store.available &&
+                            store.isCheapestNullable == true &&
+                            (store.rawPrice ?: 0) > 0
 
-                        StorePriceRowItem(
-                            storeInfo = store,
-                            isLowest = isLowestStore,
-                            onBuyClick = {
-                                StoreComparisonRepository.openStoreProduct(
-                                    context = context,
-                                    url = store.buyUrl,
-                                    packageName = store.appPackage,
-                                    productName = product.name
-                                )
-                            }
-                        )
-                    }
+                    StoreDetailCard(
+                        storeInfo = store,
+                        isLowest = isLowestStore,
+                        onBuyClick = {
+                            StoreComparisonRepository.openStoreProduct(
+                                context = context,
+                                url = store.buyUrl,
+                                packageName = store.appPackage,
+                                productName = product.name
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-            } else {
-                // 4 E-Commerce Store Cards (Scrollable Row with Swipe Hint)
-                Column(modifier = Modifier.fillMaxWidth()) {
+            }
+
+            val hasAnyStorePrice = (comparison.amazon.available && (comparison.amazon.rawPrice ?: 0) > 0) ||
+                    (comparison.flipkart.available && (comparison.flipkart.rawPrice ?: 0) > 0)
+
+            if (hasAnyStorePrice) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Quick Price Comparison Bar
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFF7F8FD),
+                    border = BorderStroke(1.dp, Color(0xFFE6EBF5)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        comparison.allStores.forEach { store ->
-                            val isLowestStore = hasValidComparison &&
-                                    store.isCheapest &&
-                                    store.available &&
-                                    store.isCheapestNullable == true &&
-                                    (store.rawPrice ?: 0) > 0
+                        listOf(comparison.amazon, comparison.flipkart).forEach { s ->
+                            val isCheapestStore = hasValidComparison &&
+                                    s.isCheapest &&
+                                    s.available &&
+                                    s.isCheapestNullable == true &&
+                                    (s.rawPrice ?: 0) > 0
+                            val barPrice = if (s.available && s.rawPrice != null && s.rawPrice > 0) s.formattedPrice else "Check site"
 
-                            StoreDetailCard(
-                                storeInfo = store,
-                                isLowest = isLowestStore,
-                                onBuyClick = {
-                                    StoreComparisonRepository.openStoreProduct(
-                                        context = context,
-                                        url = store.buyUrl,
-                                        packageName = store.appPackage,
-                                        productName = product.name
-                                    )
-                                },
-                                modifier = Modifier.width(165.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "👉 Swipe horizontally to view Croma & Reliance Digital",
-                        fontSize = 10.sp,
-                        color = Color(0xFF7A8398),
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Authentic Quick Price Comparison Bar
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF7F8FD),
-                border = BorderStroke(1.dp, Color(0xFFE6EBF5)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    comparison.allStores.forEach { s ->
-                        val isCheapestStore = hasValidComparison &&
-                                s.isCheapest &&
-                                s.available &&
-                                s.isCheapestNullable == true &&
-                                (s.rawPrice ?: 0) > 0
-                        val barPrice = if (s.available && s.rawPrice != null && s.rawPrice > 0) s.formattedPrice else "—"
-
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = s.shortName,
-                                fontSize = 10.sp,
-                                fontWeight = if (isCheapestStore) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (isCheapestStore) Color(0xFF1A8068) else Color(0xFF7A8398)
-                            )
-                            Text(
-                                text = barPrice,
-                                fontSize = 11.sp,
-                                fontWeight = if (isCheapestStore) FontWeight.ExtraBold else if (s.available && (s.rawPrice ?: 0) > 0) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isCheapestStore) Color(0xFF1A8068) else if (s.available && (s.rawPrice ?: 0) > 0) Color(0xFF1E2135) else Color(0xFF9AA4B8)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorePriceRowItem(
-    storeInfo: StorePriceInfo,
-    isLowest: Boolean,
-    onBuyClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val storeBrandColor = when (storeInfo.shortName) {
-        "Amazon" -> Color(0xFFFF9900)
-        "Flipkart" -> Color(0xFF2874F0)
-        "Croma" -> Color(0xFF007E7E)
-        else -> Color(0xFFE42529) // Reliance Digital
-    }
-
-    val storePillBg = when (storeInfo.shortName) {
-        "Amazon" -> Color(0xFF131921)
-        "Flipkart" -> Color(0xFF2874F0)
-        "Croma" -> Color(0xFF007E7E)
-        else -> Color(0xFFE42529)
-    }
-
-    val isStoreAvailable = storeInfo.available && storeInfo.rawPrice != null && storeInfo.rawPrice > 0
-
-    val isStoreLive = isStoreAvailable &&
-            !storeInfo.isStale &&
-            ((storeInfo.shortName == "Amazon" && (storeInfo.dataSource == "live_rapidapi" || storeInfo.dataSource == "live_amazon_paapi")) ||
-             (storeInfo.shortName == "Flipkart" && storeInfo.dataSource == "live_affiliate"))
-
-    val rowBg = if (isLowest) Color(0xFFF3FBF7) else if (!isStoreAvailable) Color(0xFFFAFAFC) else Color(0xFFFAFBFF)
-    val rowBorder = if (isLowest) Color(0xFF70CFAC) else if (!isStoreAvailable) Color(0xFFE8EBF2) else Color(0xFFE5E9F5)
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = rowBg,
-        border = BorderStroke(if (isLowest) 1.5.dp else 1.dp, rowBorder)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left: Store Brand Pill + Status Badge
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(storePillBg)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = storeInfo.shortName,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    if (isLowest) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFE6F7F0))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "LOWEST",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF1A8068),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    } else if (!isStoreAvailable) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFEFF1F7))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "UNAVAILABLE",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF7A8398),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    } else if (storeInfo.isStale) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFFFF8E7))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "OUTDATED",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFD97706),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    } else if (storeInfo.dataSource == "database_cache") {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFEEF0FF))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "CACHED",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF5050F0),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    } else if (isStoreLive) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFE8F7F2))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "LIVE",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1A8068),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                val deliveryText = when {
-                    isStoreAvailable -> if (storeInfo.delivery.isNotBlank() && storeInfo.delivery != "—") storeInfo.delivery else "Standard delivery available"
-                    storeInfo.isVariantMismatch -> "Product variant differs on store · Current price on site"
-                    storeInfo.isExactMatch -> "Verified direct link · Current price on site"
-                    storeInfo.shortName in listOf("Croma", "Reliance") -> "Direct search on store"
-                    else -> "Retailer search query · Direct link pending"
-                }
-
-                Text(
-                    text = deliveryText,
-                    fontSize = 10.5.sp,
-                    color = if (isStoreAvailable) Color(0xFF5A647A) else Color(0xFF8A94A6),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Middle: Price & Discount
-            Column(horizontalAlignment = Alignment.End) {
-                if (isStoreAvailable) {
-                    Text(
-                        text = storeInfo.formattedPrice,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isLowest) Color(0xFF1A8068) else Color(0xFF1E2135)
-                    )
-                    if (storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = storeInfo.formattedOriginalPrice,
-                                fontSize = 9.5.sp,
-                                color = Color(0xFF9AA2B5),
-                                style = TextStyle(textDecoration = TextDecoration.LineThrough)
-                            )
-                            if (storeInfo.discountPercent.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(4.dp))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = storeInfo.discountPercent,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFD32F2F)
+                                    text = s.shortName,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isCheapestStore) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isCheapestStore) Color(0xFF1A8068) else Color(0xFF7A8398)
+                                )
+                                Text(
+                                    text = barPrice,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isCheapestStore) FontWeight.ExtraBold else if (s.available && (s.rawPrice ?: 0) > 0) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCheapestStore) Color(0xFF1A8068) else if (s.available && (s.rawPrice ?: 0) > 0) Color(0xFF1E2135) else Color(0xFF7A8398)
                                 )
                             }
                         }
                     }
-                } else {
-                    Text(
-                        text = "Unavailable",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF8A94A6)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Right: Buy or Search Action Button
-            val buttonLabel = when {
-                isStoreAvailable -> "Buy"
-                storeInfo.isExactMatch && storeInfo.shortName == "Amazon" -> "Check Amazon Price"
-                storeInfo.isExactMatch && storeInfo.shortName == "Flipkart" -> "Check Flipkart Price"
-                storeInfo.isExactMatch -> "Check Price"
-                storeInfo.isVariantMismatch -> "Check (Variant Differs)"
-                else -> "Search on ${storeInfo.shortName}"
-            }
-            val buttonBg = when {
-                isStoreAvailable -> storeBrandColor
-                storeInfo.isExactMatch && storeInfo.shortName == "Amazon" -> Color(0xFFFF9900)
-                storeInfo.isExactMatch && storeInfo.shortName == "Flipkart" -> Color(0xFF2874F0)
-                storeInfo.isExactMatch -> storeBrandColor
-                storeInfo.isVariantMismatch -> Color(0xFFD97706)
-                else -> Color(0xFF6B7280)
-            }
-            val buttonTextColor = when {
-                (isStoreAvailable || storeInfo.isExactMatch) && storeInfo.shortName == "Amazon" -> Color(0xFF111111)
-                else -> Color.White
-            }
-            Button(
-                onClick = onBuyClick,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = buttonBg),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = buttonLabel,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = buttonTextColor,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = null,
-                        tint = buttonTextColor,
-                        modifier = Modifier.size(11.dp)
-                    )
                 }
             }
         }
@@ -737,7 +413,6 @@ private fun StoreDetailCard(
     val context = LocalContext.current
     val isAmazon = storeInfo.shortName == "Amazon"
     val isFlipkart = storeInfo.shortName == "Flipkart"
-    val isCroma = storeInfo.shortName == "Croma"
 
     val isStoreAvailable = storeInfo.available && storeInfo.rawPrice != null && storeInfo.rawPrice > 0
 
@@ -751,16 +426,12 @@ private fun StoreDetailCard(
 
     val storeBrandColor = when (storeInfo.shortName) {
         "Amazon" -> Color(0xFFFF9900)
-        "Flipkart" -> Color(0xFF2874F0)
-        "Croma" -> Color(0xFF007E7E)
-        else -> Color(0xFFE42529) // Reliance Digital
+        else -> Color(0xFF2874F0) // Flipkart
     }
 
     val storePillBg = when (storeInfo.shortName) {
         "Amazon" -> Color(0xFF131921)
-        "Flipkart" -> Color(0xFF2874F0)
-        "Croma" -> Color(0xFF007E7E)
-        else -> Color(0xFFE42529)
+        else -> Color(0xFF2874F0)
     }
 
     val isStoreLive = isStoreAvailable &&
@@ -827,19 +498,21 @@ private fun StoreDetailCard(
                         )
                     }
                 } else if (!isStoreAvailable) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFEFF1F7))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "UNAVAILABLE",
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7A8398),
-                            letterSpacing = 0.5.sp
-                        )
+                    if (storeInfo.isExactMatch) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFEEF0FF))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "DIRECT",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF5050F0),
+                                letterSpacing = 0.5.sp
+                            )
+                        }
                     }
                 } else if (storeInfo.isStale) {
                     Box(
@@ -927,10 +600,10 @@ private fun StoreDetailCard(
                     }
                 } else {
                     Text(
-                        text = "Unavailable",
-                        fontSize = 15.sp,
+                        text = "View Price",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF8A94A6)
+                        color = Color(0xFF475569)
                     )
                 }
             }
@@ -947,7 +620,7 @@ private fun StoreDetailCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Rating & Review Count
+            // Rating & Review Count (shown only when genuine rating exists)
             if (isStoreAvailable && storeInfo.rating != "—" && storeInfo.rating.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -964,23 +637,15 @@ private fun StoreDetailCard(
                         color = Color(0xFF5A647A)
                     )
                 }
-            } else {
-                Text(
-                    text = "Rating unavailable",
-                    fontSize = 10.sp,
-                    color = Color(0xFF9AA4B8)
-                )
+                Spacer(modifier = Modifier.height(4.dp))
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             // Delivery Info
             val cardDelivery = when {
-                isStoreAvailable -> if (storeInfo.delivery.isNotBlank() && storeInfo.delivery != "—") storeInfo.delivery else "Delivery information unavailable"
+                isStoreAvailable -> if (storeInfo.delivery.isNotBlank() && storeInfo.delivery != "—") storeInfo.delivery else "Check delivery options on site"
                 storeInfo.isVariantMismatch -> "Product variant differs on store · Current price shown on site"
                 storeInfo.isExactMatch -> "Verified direct product page · Current price shown on site"
-                storeInfo.shortName in listOf("Croma", "Reliance") -> "Search directly on store"
-                else -> "Retailer search query · Direct link pending"
+                else -> "Check current price & offers on site"
             }
 
             Text(
