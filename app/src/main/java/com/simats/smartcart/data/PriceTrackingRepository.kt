@@ -251,6 +251,10 @@ object PriceTrackingRepository {
                             val seller = if (item.has("seller_name") && !item.isNull("seller_name")) item.optString("seller_name") else null
                             val prodUrl = if (item.has("product_url") && !item.isNull("product_url")) item.optString("product_url") else null
                             val pItemId = if (item.has("platform_item_id") && !item.isNull("platform_item_id")) item.optString("platform_item_id") else null
+                            val obsSource = if (item.has("observation_source") && !item.isNull("observation_source")) item.optString("observation_source") else null
+                            val verStatus = if (item.has("verification_status") && !item.isNull("verification_status")) item.optString("verification_status") else null
+                            val corrCount = if (item.has("corroboration_count") && !item.isNull("corroboration_count")) item.optInt("corroboration_count") else null
+                            val subStatus = if (item.has("submission_status") && !item.isNull("submission_status")) item.optString("submission_status") else null
 
                             points.add(
                                 PricePoint(
@@ -268,7 +272,11 @@ object PriceTrackingRepository {
                                     stockStatus = stockStatus,
                                     sellerName = seller,
                                     productUrl = prodUrl,
-                                    platformItemId = pItemId
+                                    platformItemId = pItemId,
+                                    observationSource = obsSource,
+                                    verificationStatus = verStatus,
+                                    corroborationCount = corrCount,
+                                    submissionStatus = subStatus
                                 )
                             )
                         }

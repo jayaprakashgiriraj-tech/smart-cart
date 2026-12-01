@@ -71,7 +71,11 @@ data class PricePoint(
     val stockStatus: String = "in_stock",
     val sellerName: String? = null,
     val productUrl: String? = null,
-    val platformItemId: String? = null
+    val platformItemId: String? = null,
+    val observationSource: String? = null,
+    val verificationStatus: String? = null,
+    val corroborationCount: Int? = null,
+    val submissionStatus: String? = null
 )
 
 data class ProductPriceHistory(

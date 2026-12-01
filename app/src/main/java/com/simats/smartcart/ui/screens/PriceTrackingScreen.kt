@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.data.CommunityPriceSubmissionRepository
+import com.simats.smartcart.data.CommunityProvenanceStatus
 import com.simats.smartcart.data.PricePoint
 import com.simats.smartcart.data.PriceTrackingRepository
 import com.simats.smartcart.data.Product
@@ -83,6 +85,7 @@ fun PriceTrackingScreen(
     var isSavedToastShown by remember { mutableStateOf(false) }
     var showEditPriceDialog by remember { mutableStateOf(false) }
     var customPriceInput by remember { mutableStateOf("") }
+    var showCommunitySubmissionSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(product.id) {
         val remoteAlert = PriceTrackingRepository.fetchTargetPriceRemote(product.id)
@@ -544,7 +547,7 @@ fun PriceTrackingScreen(
                             }
                         } else {
                             Text(
-                                text = "Verified Live",
+                                text = "Observed Prices",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF5050F0)
@@ -701,7 +704,7 @@ fun PriceTrackingScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Authentic observations · Tracked directly from marketplace product pages",
+                        text = "Observed prices · Community reports and historical records",
                         fontSize = 10.sp,
                         color = Color(0xFF9AA4B8)
                     )
@@ -767,6 +770,32 @@ fun PriceTrackingScreen(
                             history.pricePoints.reversed().take(5).forEach { pt ->
                                 ObservationItemRow(pt = pt)
                             }
+                        }
+                    } else {
+                        // Empty State: Display "No community price reports"
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFF9FAFD))
+                                .border(BorderStroke(1.dp, Color(0xFFECEFF8)), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Group,
+                                contentDescription = null,
+                                tint = Color(0xFF7A8398),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "No community price reports",
+                                fontSize = 11.sp,
+                                color = Color(0xFF7A8398),
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
@@ -964,6 +993,96 @@ fun PriceTrackingScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Community Price Contribution Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFECEFF8))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEFF2FE)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Group,
+                                    contentDescription = null,
+                                    tint = Color(0xFF5050F0),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Seen a different price?",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E2135)
+                                )
+                                Text(
+                                    text = "Share or paste Amazon / Flipkart link",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF7A8398)
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { showCommunitySubmissionSheet = true },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5050F0)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text("Report Price", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFF7F8FC))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = null,
+                            tint = Color(0xFF7A8398),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Community submissions are attributed with voluntary provenance and subject to corroboration.",
+                            fontSize = 10.sp,
+                            color = Color(0xFF7A8398),
+                            lineHeight = 13.sp
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
         }
 
@@ -1046,6 +1165,16 @@ fun PriceTrackingScreen(
                 shape = RoundedCornerShape(20.dp)
             )
         }
+
+        if (showCommunitySubmissionSheet) {
+            CommunityPriceSubmissionSheet(
+                initialProduct = product,
+                onDismiss = { showCommunitySubmissionSheet = false },
+                onSubmissionSuccess = {
+                    refreshTrigger++
+                }
+            )
+        }
     }
 }
 
@@ -1056,6 +1185,49 @@ private fun ObservationItemRow(pt: PricePoint) {
     val platformBorder = if (isAmazon) Color(0xFFFFD180) else Color(0xFFBFDBFE)
     val platformText = if (isAmazon) Color(0xFFD35400) else Color(0xFF1976D2)
     val platformName = if (isAmazon) "Amazon" else if (pt.platform.equals("flipkart", ignoreCase = true)) "Flipkart" else pt.platform.replaceFirstChar { it.uppercase() }
+
+    val badge = CommunityPriceSubmissionRepository.resolveObservationBadge(pt)
+
+    val badgeBg = when (badge.status) {
+        CommunityProvenanceStatus.CORROBORATED_BY_COMMUNITY -> Color(0xFFE8F7F2)
+        CommunityProvenanceStatus.COMMUNITY_REPORTED -> Color(0xFFEEF2FF)
+        CommunityProvenanceStatus.UNDER_REVIEW -> Color(0xFFF3F0FF)
+        CommunityProvenanceStatus.STALE_REPORT -> Color(0xFFFFF8E6)
+        CommunityProvenanceStatus.RETAILER_FEED -> Color(0xFFE8F4FD)
+        CommunityProvenanceStatus.LEGACY_RECORD -> Color(0xFFF2F4F8)
+        CommunityProvenanceStatus.STATUS_UNAVAILABLE -> Color(0xFFF2F4F8)
+        CommunityProvenanceStatus.NO_COMMUNITY_REPORTS -> Color(0xFFF2F4F8)
+    }
+    val badgeBorder = when (badge.status) {
+        CommunityProvenanceStatus.CORROBORATED_BY_COMMUNITY -> Color(0xFFC8ECE0)
+        CommunityProvenanceStatus.COMMUNITY_REPORTED -> Color(0xFFD6DBFF)
+        CommunityProvenanceStatus.UNDER_REVIEW -> Color(0xFFDCD2FD)
+        CommunityProvenanceStatus.STALE_REPORT -> Color(0xFFFFE6A0)
+        CommunityProvenanceStatus.RETAILER_FEED -> Color(0xFFBFDBFE)
+        CommunityProvenanceStatus.LEGACY_RECORD -> Color(0xFFE2E6EE)
+        CommunityProvenanceStatus.STATUS_UNAVAILABLE -> Color(0xFFE2E6EE)
+        CommunityProvenanceStatus.NO_COMMUNITY_REPORTS -> Color(0xFFE2E6EE)
+    }
+    val badgeColor = when (badge.status) {
+        CommunityProvenanceStatus.CORROBORATED_BY_COMMUNITY -> Color(0xFF1A8068)
+        CommunityProvenanceStatus.COMMUNITY_REPORTED -> Color(0xFF5050F0)
+        CommunityProvenanceStatus.UNDER_REVIEW -> Color(0xFF6B46C1)
+        CommunityProvenanceStatus.STALE_REPORT -> Color(0xFFB57500)
+        CommunityProvenanceStatus.RETAILER_FEED -> Color(0xFF1976D2)
+        CommunityProvenanceStatus.LEGACY_RECORD -> Color(0xFF647087)
+        CommunityProvenanceStatus.STATUS_UNAVAILABLE -> Color(0xFF7A8398)
+        CommunityProvenanceStatus.NO_COMMUNITY_REPORTS -> Color(0xFF7A8398)
+    }
+    val badgeIcon = when (badge.status) {
+        CommunityProvenanceStatus.CORROBORATED_BY_COMMUNITY -> Icons.Outlined.DoneAll
+        CommunityProvenanceStatus.COMMUNITY_REPORTED -> Icons.Outlined.Group
+        CommunityProvenanceStatus.UNDER_REVIEW -> Icons.Outlined.Shield
+        CommunityProvenanceStatus.STALE_REPORT -> Icons.Outlined.History
+        CommunityProvenanceStatus.RETAILER_FEED -> Icons.Outlined.Storefront
+        CommunityProvenanceStatus.LEGACY_RECORD -> Icons.Outlined.Inventory2
+        CommunityProvenanceStatus.STATUS_UNAVAILABLE -> Icons.Outlined.HelpOutline
+        CommunityProvenanceStatus.NO_COMMUNITY_REPORTS -> Icons.Outlined.HelpOutline
+    }
 
     Row(
         modifier = Modifier
@@ -1126,6 +1298,46 @@ private fun ObservationItemRow(pt: PricePoint) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            // Community Provenance / Source Badge (Rendered accurately for all non-empty states)
+            if (badge.status != CommunityProvenanceStatus.NO_COMMUNITY_REPORTS) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(badgeBg)
+                            .border(BorderStroke(0.5.dp, badgeBorder), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = badgeIcon,
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = badge.displayLabel,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = badgeColor
+                            )
+                        }
+                    }
+
+                    if (badge.status == CommunityProvenanceStatus.CORROBORATED_BY_COMMUNITY && pt.corroborationCount != null && pt.corroborationCount > 1) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "(${pt.corroborationCount} shoppers)",
+                            fontSize = 9.sp,
+                            color = Color(0xFF1A8068),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
 
             if (!pt.sellerName.isNullOrBlank()) {

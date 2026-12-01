@@ -1,5 +1,6 @@
 package com.simats.smartcart
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,13 +9,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.simats.smartcart.data.CommunityPriceSubmissionRepository
 import com.simats.smartcart.ui.screens.AiReviewAnalyzerScreen
+import com.simats.smartcart.ui.screens.CommunityPriceSubmissionSheet
 import com.simats.smartcart.ui.screens.DiscoverScreen
 import com.simats.smartcart.ui.screens.EditProfileScreen
 import com.simats.smartcart.ui.screens.ForgotPasswordScreen
@@ -38,9 +44,12 @@ import com.simats.smartcart.ui.screens.WhyThisFitsScreen
 import com.simats.smartcart.ui.theme.SMARTCARTTheme
 
 class MainActivity : ComponentActivity() {
+    private var sharedRetailerUrl by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.simats.smartcart.data.SecureTokenStorage.init(applicationContext)
+        handleIncomingSendIntent(intent)
         enableEdgeToEdge()
         setContent {
             SMARTCARTTheme {
@@ -560,6 +569,29 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                sharedRetailerUrl?.let { sharedText ->
+                    val extractedUrl = CommunityPriceSubmissionRepository.extractUrlFromText(sharedText) ?: sharedText
+                    CommunityPriceSubmissionSheet(
+                        initialUrl = extractedUrl,
+                        onDismiss = { sharedRetailerUrl = null }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingSendIntent(intent)
+    }
+
+    private fun handleIncomingSendIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                sharedRetailerUrl = sharedText
             }
         }
     }
