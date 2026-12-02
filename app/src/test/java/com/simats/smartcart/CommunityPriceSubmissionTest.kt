@@ -148,28 +148,28 @@ class CommunityPriceSubmissionTest {
     }
 
     @Test
-    fun testMatchCatalogProduct_amazonAsin_matchesS23() {
-        val url = "https://www.amazon.in/dp/B0BY8MCQ9S"
+    fun testMatchCatalogProduct_amazonAsin_matchesIphone15() {
+        val url = "https://www.amazon.in/dp/B0CHX1W1XY"
         val parsed = CommunityPriceSubmissionRepository.parseRetailerUrl(url)
         val matched = CommunityPriceSubmissionRepository.matchCatalogProduct(parsed)
 
-        assertTrue("Should match Samsung Galaxy S23 from catalog", matched.isMatched)
+        assertTrue("Should match Apple iPhone 15 from catalog", matched.isMatched)
         assertNotNull(matched.product)
-        assertEquals("mob_s23", matched.product?.id)
-        assertEquals("Samsung Galaxy S23", matched.product?.name)
-        assertEquals(49999, matched.referencePrice)
+        assertEquals("mob_ip15", matched.product?.id)
+        assertEquals("Apple iPhone 15", matched.product?.name)
+        assertEquals(69999, matched.referencePrice)
     }
 
     @Test
-    fun testMatchCatalogProduct_flipkartPid_matchesS23() {
-        val url = "https://www.flipkart.com/samsung-galaxy-s23-5g-phantom-black-128-gb/p/itm5b94ef418eb64"
+    fun testMatchCatalogProduct_flipkartPid_matchesIphone15() {
+        val url = "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm6ac6485515ae4"
         val parsed = CommunityPriceSubmissionRepository.parseRetailerUrl(url)
         val matched = CommunityPriceSubmissionRepository.matchCatalogProduct(parsed)
 
-        assertTrue("Should match Samsung Galaxy S23 from Flipkart PID", matched.isMatched)
+        assertTrue("Should match Apple iPhone 15 from Flipkart PID", matched.isMatched)
         assertNotNull(matched.product)
-        assertEquals("mob_s23", matched.product?.id)
-        assertEquals(51999, matched.referencePrice)
+        assertEquals("mob_ip15", matched.product?.id)
+        assertEquals(70499, matched.referencePrice)
     }
 
     @Test
@@ -240,9 +240,9 @@ class CommunityPriceSubmissionTest {
 
     @Test
     fun testResolveAmazonProductUrl_knownProduct_returnsDirectUrl() {
-        val amzUrl = CommunityPriceSubmissionRepository.resolveAmazonProductUrl("mob_s23")
+        val amzUrl = CommunityPriceSubmissionRepository.resolveAmazonProductUrl("mob_ip15")
         assertNotNull(amzUrl)
-        assertEquals("https://www.amazon.in/dp/B0BY8MCQ9S", amzUrl)
+        assertEquals("https://www.amazon.in/dp/B0CHX1W1XY", amzUrl)
     }
 
     @Test

@@ -220,7 +220,7 @@ object CommunityPriceSubmissionRepository {
                 platform = "amazon",
                 originalUrl = trimmed,
                 errorCode = "INVALID_AMAZON_PRODUCT_URL",
-                errorMessage = "Please provide a direct Amazon product link containing an ASIN (e.g. amazon.in/dp/B0BY8MCQ9S)."
+                errorMessage = "Please provide a direct Amazon product link containing an ASIN (e.g. amazon.in/dp/B0CHX1W1XY)."
             )
         }
 

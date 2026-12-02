@@ -333,7 +333,7 @@ class StoreComparisonSafetyTest {
 
     @Test
     fun variantMismatches_areSpecificallyClassified_andNotLabelledExact() {
-        val knownMismatches = listOf("mob_s23", "lap_asusrog", "lap_lenovoidea")
+        val knownMismatches = listOf("lap_asusrog", "lap_lenovoidea")
 
         for (productId in knownMismatches) {
             assertTrue(
@@ -392,5 +392,40 @@ class StoreComparisonSafetyTest {
         assertTrue("isExactMatch must be true for verified direct link", storeInfo.isExactMatch)
         assertFalse("isVariantMismatch must be false", storeInfo.isVariantMismatch)
         assertFalse("isSearchFallback must be false", storeInfo.isSearchFallback)
+    }
+
+    @Test
+    fun samsungGalaxyS23_retailerUrls_openSamsungS23AndNotBrokenLinks() {
+        val (amzUrl, amzType) = StoreComparisonRepository.resolveRetailerUrl(
+            productId = "mob_s23",
+            shortName = "Amazon",
+            productName = "Samsung Galaxy S23"
+        )
+
+        assertFalse(
+            "mob_s23 Amazon URL must NOT resolve to unrelated OnePlus ASIN B0BY8MCQ9S",
+            amzUrl.contains("B0BY8MCQ9S", ignoreCase = true)
+        )
+        assertTrue(
+            "mob_s23 Amazon URL must point to Samsung Galaxy S23 on amazon.in",
+            amzUrl.startsWith("https://www.amazon.in/") && amzUrl.contains("Samsung", ignoreCase = true)
+        )
+        assertEquals(RetailerLinkType.SEARCH_FALLBACK, amzType)
+
+        val (flpUrl, flpType) = StoreComparisonRepository.resolveRetailerUrl(
+            productId = "mob_s23",
+            shortName = "Flipkart",
+            productName = "Samsung Galaxy S23"
+        )
+
+        assertFalse(
+            "mob_s23 Flipkart URL must NOT resolve to broken E002 PID itm5b94ef418eb64",
+            flpUrl.contains("itm5b94ef418eb64", ignoreCase = true)
+        )
+        assertTrue(
+            "mob_s23 Flipkart URL must point to Samsung Galaxy S23 on flipkart.com",
+            flpUrl.startsWith("https://www.flipkart.com/") && flpUrl.contains("Samsung", ignoreCase = true)
+        )
+        assertEquals(RetailerLinkType.SEARCH_FALLBACK, flpType)
     }
 }

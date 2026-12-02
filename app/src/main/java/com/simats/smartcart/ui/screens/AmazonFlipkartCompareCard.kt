@@ -325,10 +325,10 @@ fun AmazonFlipkartCompareCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Amazon & Flipkart Store Cards (Side-by-Side)
-            Row(
+            // Amazon & Flipkart Store Cards (Vertical Comparison Layout)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 listOf(comparison.amazon, comparison.flipkart).forEach { store ->
                     val isLowestStore = hasValidComparison &&
@@ -348,7 +348,7 @@ fun AmazonFlipkartCompareCard(
                                 productName = product.name
                             )
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -451,54 +451,97 @@ private fun StoreDetailCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
-            // Header Row: Store Logo Pill + Status Pill
+            // Header Row: Store Pill + Status Pill on left, Price on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Store Brand Badge
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(storePillBg)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = storeInfo.shortName,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    if (hasApp && isStoreAvailable) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "⚡",
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-
-                if (isLowest) {
-                    Box(
+                    // Store Brand Badge
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFE6F7F0))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(storePillBg)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "LOWEST",
-                            fontSize = 9.sp,
+                            text = storeInfo.shortName,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1A8068),
-                            letterSpacing = 0.5.sp
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
+                        if (hasApp && isStoreAvailable) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "⚡",
+                                fontSize = 11.sp
+                            )
+                        }
                     }
-                } else if (!isStoreAvailable) {
-                    if (storeInfo.isExactMatch) {
+
+                    if (isLowest) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFE6F7F0))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "LOWEST",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF1A8068),
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else if (!isStoreAvailable) {
+                        if (storeInfo.isExactMatch) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFEEF0FF))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "DIRECT",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF5050F0),
+                                    letterSpacing = 0.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    } else if (storeInfo.isStale) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFFFF8E7))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "OUTDATED",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFD97706),
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else if (storeInfo.dataSource == "database_cache") {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -506,117 +549,92 @@ private fun StoreDetailCard(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "DIRECT",
+                                text = "CACHED",
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF5050F0),
-                                letterSpacing = 0.5.sp
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else if (isStoreLive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFE8F7F2))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "LIVE",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1A8068),
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
-                } else if (storeInfo.isStale) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFFFF8E7))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
+                }
+
+                // Price & MRP cleanly aligned right
+                Column(horizontalAlignment = Alignment.End) {
+                    if (isStoreAvailable) {
                         Text(
-                            text = "OUTDATED",
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD97706),
-                            letterSpacing = 0.5.sp
+                            text = storeInfo.formattedPrice,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isLowest) Color(0xFF1A8068) else Color(0xFF1E2135),
+                            maxLines = 1,
+                            softWrap = false
                         )
-                    }
-                } else if (storeInfo.dataSource == "database_cache") {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFEEF0FF))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
+                        if ((storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) || storeInfo.discountPercent.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) {
+                                    Text(
+                                        text = storeInfo.formattedOriginalPrice,
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF9AA2B5),
+                                        style = TextStyle(textDecoration = TextDecoration.LineThrough)
+                                    )
+                                }
+                                if (storeInfo.discountPercent.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = storeInfo.discountPercent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFD32F2F)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                         Text(
-                            text = "CACHED",
-                            fontSize = 8.5.sp,
+                            text = "View Price",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF5050F0),
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                } else if (isStoreLive) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFE8F7F2))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "LIVE",
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A8068),
-                            letterSpacing = 0.5.sp
+                            color = Color(0xFF475569),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Store Product Title Variant
             Text(
                 text = storeInfo.productTitle,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF1E2135),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 15.sp
+                lineHeight = 16.sp
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Price & MRP
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isStoreAvailable) {
-                    Text(
-                        text = storeInfo.formattedPrice,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isLowest) Color(0xFF1A8068) else Color(0xFF1E2135)
-                    )
-                    if (storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = storeInfo.formattedOriginalPrice,
-                            fontSize = 10.sp,
-                            color = Color(0xFF9AA2B5),
-                            style = TextStyle(textDecoration = TextDecoration.LineThrough)
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "View Price",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF475569)
-                    )
-                }
-            }
-
-            if (isStoreAvailable && storeInfo.discountPercent.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = storeInfo.discountPercent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFD32F2F)
-                )
-            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -713,12 +731,12 @@ private fun StoreDetailCard(
                 onClick = onBuyClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp),
+                    .height(40.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cardButtonBg
                 ),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -726,17 +744,18 @@ private fun StoreDetailCard(
                 ) {
                     Text(
                         text = buttonText,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = cardButtonTextColor,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                         contentDescription = null,
                         tint = cardButtonTextColor,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }

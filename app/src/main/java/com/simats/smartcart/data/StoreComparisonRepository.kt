@@ -342,7 +342,7 @@ object StoreComparisonRepository {
     }
 
     // Known variant-mismatched product IDs on Flipkart (from Day 3 verification audit)
-    val KNOWN_VARIANT_MISMATCH_FLIPKART = setOf("mob_s23", "lap_asusrog", "lap_lenovoidea")
+    val KNOWN_VARIANT_MISMATCH_FLIPKART = setOf("lap_asusrog", "lap_lenovoidea")
 
     fun isDirectProductLink(url: String): Boolean {
         val lower = url.lowercase().trim()
@@ -835,7 +835,7 @@ object StoreComparisonRepository {
             amazonDelivery = "⚡ Prime FREE Delivery Tomorrow, 11 AM",
             amazonSeller = "Appario Retail (Amazon Fulfilled)",
             amazonOffer = "Flat ₹1,250 Instant Discount on HDFC Bank Credit Cards",
-            amazonUrl = "https://www.amazon.in/dp/B0BY8MCQ9S",
+            amazonUrl = "https://www.amazon.in/s?k=Samsung+Galaxy+S23",
             flipkartTitle = "SAMSUNG Galaxy S23 5G (Phantom Black, 256 GB) (8 GB RAM)",
             flipkartPrice = 51999,
             flipkartOriginalPrice = 79999,
@@ -844,7 +844,7 @@ object StoreComparisonRepository {
             flipkartDelivery = "📦 Flipkart Plus FREE Delivery in 2 Days",
             flipkartSeller = "RetailNet (Flipkart Assured)",
             flipkartOffer = "5% Unlimited Cashback on Flipkart Axis Bank Card",
-            flipkartUrl = "https://www.flipkart.com/samsung-galaxy-s23-5g-phantom-black-128-gb/p/itm5b94ef418eb64"
+            flipkartUrl = "https://www.flipkart.com/search?q=Samsung+Galaxy+S23"
         ),
 
         // 2. Apple iPhone 15
