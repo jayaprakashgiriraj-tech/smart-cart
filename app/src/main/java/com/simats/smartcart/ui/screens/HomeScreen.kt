@@ -14,6 +14,8 @@ import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.WishlistRepository
 import com.simats.smartcart.data.storeComparison
+import com.simats.smartcart.ui.components.ProductThumbnail
+import com.simats.smartcart.ui.components.productFallbackIcon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
@@ -971,15 +973,6 @@ private fun RecommendationProductCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val icon = when (product.category) {
-                "Mobiles" -> Icons.Outlined.Smartphone
-                "Laptops" -> Icons.Outlined.Laptop
-                "Audio" -> if (product.subcategory == "Speakers") Icons.Outlined.Speaker else Icons.Outlined.Headphones
-                "Fashion" -> if (product.needs.contains("Watches")) Icons.Outlined.Watch else if (product.needs.contains("Accessories")) Icons.Outlined.ShoppingBag else Icons.Outlined.Checkroom
-                "Home Appliances" -> if (product.subcategory == "Televisions") Icons.Outlined.Tv else Icons.Outlined.Kitchen
-                else -> Icons.Outlined.ShoppingBag
-            }
-
             Box(
                 modifier = Modifier
                     .size(76.dp)
@@ -987,11 +980,12 @@ private fun RecommendationProductCard(
                     .background(Color(0xFFF5F6FA)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
+                ProductThumbnail(
+                    imageUrl = product.imageUrl,
                     contentDescription = product.name,
-                    tint = Color(0xFF5050F0),
-                    modifier = Modifier.size(38.dp)
+                    fallbackIcon = productFallbackIcon(product),
+                    modifier = Modifier.fillMaxSize(),
+                    iconSize = 38.dp
                 )
 
                 val isFav = WishlistRepository.isWishlisted(product.name)

@@ -64,10 +64,7 @@ fun AmazonFlipkartCompareCard(
                 !comparison.amazon.isStale &&
                 (comparison.amazon.dataSource == "live_rapidapi" || comparison.amazon.dataSource == "live_amazon_paapi")
 
-        val flpLive = comparison.flipkart.available &&
-                (comparison.flipkart.rawPrice ?: 0) > 0 &&
-                !comparison.flipkart.isStale &&
-                comparison.flipkart.dataSource == "live_affiliate"
+        val flpLive = false
 
         Column(
             modifier = Modifier
@@ -101,7 +98,7 @@ fun AmazonFlipkartCompareCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = "Amazon & Flipkart Price Matrix",
+                            text = "Amazon Price Details",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1E2135),
@@ -109,7 +106,7 @@ fun AmazonFlipkartCompareCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Amazon · Flipkart",
+                            text = "Amazon India",
                             fontSize = 11.sp,
                             color = Color(0xFF7A8398),
                             maxLines = 1,
@@ -121,15 +118,14 @@ fun AmazonFlipkartCompareCard(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 // Authentic Dynamic Status Pill (Never wraps or squishes)
+                val amzAvailable = comparison.amazon.available && (comparison.amazon.rawPrice ?: 0) > 0
                 val badge = when {
-                    amzLive && flpLive -> StatusBadgeConfig("Live Sync", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
-                    amzLive && !flpLive -> StatusBadgeConfig("Amazon Live", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
-                    flpLive && !amzLive -> StatusBadgeConfig("Flipkart Live", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
-                    comparison.amazon.isStale || comparison.flipkart.isStale -> StatusBadgeConfig("Outdated", Color(0xFFFFA000), Color(0xFFFFF8E7), Color(0xFFFFECB3), Color(0xFFD97706))
-                    comparison.amazon.dataSource == "database_cache" || comparison.flipkart.dataSource == "database_cache" -> StatusBadgeConfig("Cached", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
+                    amzLive -> StatusBadgeConfig("Amazon Live", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
+                    amzAvailable && !comparison.amazon.isStale -> StatusBadgeConfig("Amazon", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
+                    comparison.amazon.isStale -> StatusBadgeConfig("Outdated", Color(0xFFFFA000), Color(0xFFFFF8E7), Color(0xFFFFECB3), Color(0xFFD97706))
                     comparison.status == "offline" -> StatusBadgeConfig("Offline", Color(0xFF8A94A6), Color(0xFFF0F2FA), Color(0xFFE0E4F0), Color(0xFF5A6478))
                     comparison.status == "initial" -> StatusBadgeConfig("Checking...", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
-                    else -> StatusBadgeConfig("Direct Links", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
+                    else -> StatusBadgeConfig("Direct Link", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
                 }
 
                 Surface(
@@ -162,84 +158,24 @@ fun AmazonFlipkartCompareCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Best Deal Banner (Strictly shown only when genuine live comparison verdict is available)
-            val hasValidComparison = amzLive && flpLive &&
-                    comparison.comparisonAvailable &&
-                    comparison.isLiveComparison &&
-                    !comparison.cheaperStoreNullable.isNullOrBlank() &&
-                    comparison.cheaperStoreNullable != "None" &&
-                    (comparison.savingsNullable ?: -1) >= 0 &&
-                    (comparison.amazon.rawPrice ?: 0) > 0 &&
-                    (comparison.flipkart.rawPrice ?: 0) > 0
+            val amzAvailable = comparison.amazon.available && (comparison.amazon.rawPrice ?: 0) > 0
+            val infoTitle = when {
+                amzLive -> "Amazon Live Price"
+                amzAvailable -> "Amazon Price Details"
+                comparison.status == "offline" -> "Offline Mode"
+                comparison.status == "initial" -> "Checking Amazon Price..."
+                else -> "Amazon Store Link"
+            }
 
-            if (hasValidComparison) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF3FBF7),
-                    border = BorderStroke(1.dp, Color(0xFFCCEFE2))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFD4F3E6)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LocalOffer,
-                                contentDescription = null,
-                                tint = Color(0xFF1A8068),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+            val infoSubtitle = when {
+                amzLive -> "Displaying genuine live Amazon pricing and offers."
+                amzAvailable -> "Showing verified Amazon India price, discount, delivery & bank offers."
+                comparison.status == "offline" -> "Open Amazon below to check current store pricing."
+                comparison.status == "initial" -> "Fetching latest Amazon price details..."
+                else -> "Tap below to view current Amazon price and offers."
+            }
 
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "🔥 Best Deal on ${comparison.cheaperStoreNullable} · Save ${comparison.savingsFormatted}!",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF1A8068)
-                            )
-                            if (comparison.verdict.isNotBlank()) {
-                                Text(
-                                    text = comparison.verdict,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF3F8A74),
-                                    lineHeight = 15.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Neutral Informational Card when live two-store verdict is not active
-                val infoTitle = when {
-                    amzLive && !flpLive -> "Amazon Live Price"
-                    flpLive && !amzLive -> "Flipkart Live Price"
-                    comparison.amazon.available && comparison.flipkart.available -> "Store Quotes for Reference"
-                    comparison.status == "offline" -> "Offline Mode"
-                    comparison.status == "initial" -> "Checking Store Prices..."
-                    else -> "Amazon & Flipkart Prices"
-                }
-
-                val infoSubtitle = when {
-                    amzLive && !flpLive -> "Displaying genuine Amazon pricing. Open Flipkart below to check current price."
-                    flpLive && !amzLive -> "Displaying genuine Flipkart pricing. Open Amazon below to check current price."
-                    comparison.status == "offline" -> "Open Amazon or Flipkart below to check current store pricing."
-                    comparison.status == "initial" -> "Fetching latest Amazon & Flipkart quotes..."
-                    comparison.verdict.contains("unavailable", ignoreCase = true) ->
-                        "Open Amazon or Flipkart below to check current store pricing and offers."
-                    comparison.verdict.isNotBlank() -> comparison.verdict
-                    else -> "Open Amazon or Flipkart below to check current store pricing."
-                }
-
+            if (!amzAvailable) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -283,41 +219,11 @@ fun AmazonFlipkartCompareCard(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(14.dp))
             }
-
-            if (!hasValidComparison) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF3F5FA),
-                    border = BorderStroke(1.dp, Color(0xFFE2E6F0))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = Color(0xFF5050F0),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Retailer websites display current live prices and bank deals. Tap to view official listings directly.",
-                            fontSize = 10.5.sp,
-                            color = Color(0xFF4B5565),
-                            lineHeight = 14.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = if (amzLive && flpLive && comparison.isLiveComparison) "Live Store Prices" else "Amazon & Flipkart",
+                text = if (amzLive) "Live Amazon Price" else "Amazon Price",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF1E2135)
@@ -325,80 +231,20 @@ fun AmazonFlipkartCompareCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Amazon & Flipkart Store Cards (Vertical Comparison Layout)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                listOf(comparison.amazon, comparison.flipkart).forEach { store ->
-                    val isLowestStore = hasValidComparison &&
-                            store.isCheapest &&
-                            store.available &&
-                            store.isCheapestNullable == true &&
-                            (store.rawPrice ?: 0) > 0
-
-                    StoreDetailCard(
-                        storeInfo = store,
-                        isLowest = isLowestStore,
-                        onBuyClick = {
-                            StoreComparisonRepository.openStoreProduct(
-                                context = context,
-                                url = store.buyUrl,
-                                packageName = store.appPackage,
-                                productName = product.name
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
+            // Amazon Store Card Only
+            StoreDetailCard(
+                storeInfo = comparison.amazon,
+                isLowest = false,
+                onBuyClick = {
+                    StoreComparisonRepository.openStoreProduct(
+                        context = context,
+                        url = comparison.amazon.buyUrl,
+                        packageName = comparison.amazon.appPackage,
+                        productName = product.name
                     )
-                }
-            }
-
-            val hasAnyStorePrice = (comparison.amazon.available && (comparison.amazon.rawPrice ?: 0) > 0) ||
-                    (comparison.flipkart.available && (comparison.flipkart.rawPrice ?: 0) > 0)
-
-            if (hasAnyStorePrice) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Quick Price Comparison Bar
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF7F8FD),
-                    border = BorderStroke(1.dp, Color(0xFFE6EBF5)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        listOf(comparison.amazon, comparison.flipkart).forEach { s ->
-                            val isCheapestStore = hasValidComparison &&
-                                    s.isCheapest &&
-                                    s.available &&
-                                    s.isCheapestNullable == true &&
-                                    (s.rawPrice ?: 0) > 0
-                            val barPrice = if (s.available && s.rawPrice != null && s.rawPrice > 0) s.formattedPrice else "Check site"
-
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = s.shortName,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isCheapestStore) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = if (isCheapestStore) Color(0xFF1A8068) else Color(0xFF7A8398)
-                                )
-                                Text(
-                                    text = barPrice,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isCheapestStore) FontWeight.ExtraBold else if (s.available && (s.rawPrice ?: 0) > 0) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isCheapestStore) Color(0xFF1A8068) else if (s.available && (s.rawPrice ?: 0) > 0) Color(0xFF1E2135) else Color(0xFF7A8398)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

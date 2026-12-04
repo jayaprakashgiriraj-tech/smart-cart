@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
+import com.simats.smartcart.ui.components.ProductThumbnail
 
 fun getProductCategoryIcon(product: Product): ImageVector {
     return when (product.category) {
@@ -262,7 +263,7 @@ fun CompareProductSheet(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Icon Box
+                                // Image Box
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
@@ -270,11 +271,13 @@ fun CompareProductSheet(
                                         .background(Color(0xFFEEF0FF)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = icon,
+                                    ProductThumbnail(
+                                        imageUrl = candidate.imageUrl,
                                         contentDescription = candidate.name,
-                                        tint = Color(0xFF5050F0),
-                                        modifier = Modifier.size(28.dp)
+                                        fallbackIcon = icon,
+                                        modifier = Modifier.fillMaxSize(),
+                                        iconSize = 28.dp,
+                                        imagePadding = 4.dp
                                     )
                                 }
 

@@ -33,6 +33,7 @@ import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.PriceTrackingRepository
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.StoreComparisonRepository
+import com.simats.smartcart.ui.components.ProductThumbnail
 import com.simats.smartcart.data.WishlistRepository
 import com.simats.smartcart.data.priceHistory
 
@@ -211,12 +212,24 @@ fun FullProductOverviewScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     val currentIcon = galleryIcons.getOrElse(selectedImageIndex) { primaryIcon }
-                    Icon(
-                        imageVector = currentIcon,
-                        contentDescription = product.name,
-                        tint = Color(0xFF2A2A2A),
-                        modifier = Modifier.size(110.dp)
-                    )
+                    if (selectedImageIndex == 0 && product.imageUrl.isNotBlank()) {
+                        ProductThumbnail(
+                            imageUrl = product.imageUrl,
+                            contentDescription = product.name,
+                            fallbackIcon = currentIcon,
+                            modifier = Modifier.fillMaxSize(),
+                            iconSize = 110.dp,
+                            iconTint = Color(0xFF2A2A2A),
+                            imagePadding = 12.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = currentIcon,
+                            contentDescription = product.name,
+                            tint = Color(0xFF2A2A2A),
+                            modifier = Modifier.size(110.dp)
+                        )
+                    }
 
                     // Page counter badge (e.g. 1 / 3)
                     Box(
@@ -257,12 +270,24 @@ fun FullProductOverviewScreen(
                                 .clickable { selectedImageIndex = index },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = iconItem,
-                                contentDescription = null,
-                                tint = if (isSelected) Color(0xFF5050F0) else Color(0xFF2A2A2A),
-                                modifier = Modifier.size(28.dp)
-                            )
+                            if (index == 0 && product.imageUrl.isNotBlank()) {
+                                ProductThumbnail(
+                                    imageUrl = product.imageUrl,
+                                    contentDescription = product.name,
+                                    fallbackIcon = iconItem,
+                                    modifier = Modifier.fillMaxSize(),
+                                    iconSize = 28.dp,
+                                    iconTint = if (isSelected) Color(0xFF5050F0) else Color(0xFF2A2A2A),
+                                    imagePadding = 4.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = iconItem,
+                                    contentDescription = null,
+                                    tint = if (isSelected) Color(0xFF5050F0) else Color(0xFF2A2A2A),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                 }

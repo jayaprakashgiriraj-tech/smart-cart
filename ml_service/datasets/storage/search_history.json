@@ -75,5 +75,12 @@
     "extracted_category": "Mobiles",
     "extracted_budget": 25000,
     "timestamp": "2026-11-18 12:30:18"
+  },
+  {
+    "user_id": 0,
+    "query": "5G phone under 25000",
+    "extracted_category": "Mobiles",
+    "extracted_budget": 25000,
+    "timestamp": "2026-12-04 08:19:43"
   }
 ]

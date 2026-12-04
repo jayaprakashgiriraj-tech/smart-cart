@@ -652,7 +652,7 @@ object StoreComparisonRepository {
             verdict = message ?: if (amz.available && flp.available) {
                 "Displaying store quotes for reference. A live comparison verdict requires fresh live responses from both marketplaces."
             } else if (amz.available) {
-                "Flipkart live quote is currently unavailable. Displaying genuine Amazon pricing."
+                "Displaying Amazon price details."
             } else if (flp.available) {
                 "Amazon live quote is currently unavailable. Displaying genuine Flipkart pricing."
             } else {

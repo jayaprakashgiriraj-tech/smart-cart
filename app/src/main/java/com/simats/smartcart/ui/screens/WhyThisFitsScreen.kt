@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.WishlistRepository
+import com.simats.smartcart.ui.components.ProductThumbnail
 
 @Composable
 fun WhyThisFitsScreen(
@@ -317,11 +318,12 @@ fun WhyThisFitsScreen(
                             .background(Color(0xFFF5F6FA)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = similarIcon,
+                        ProductThumbnail(
+                            imageUrl = similarProduct.imageUrl,
                             contentDescription = similarProduct.name,
-                            tint = Color(0xFF5050F0),
-                            modifier = Modifier.size(40.dp)
+                            fallbackIcon = similarIcon,
+                            modifier = Modifier.fillMaxSize(),
+                            iconSize = 40.dp
                         )
                     }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.WishlistRepository
 import com.simats.smartcart.data.priceHistory
+import com.simats.smartcart.ui.components.ProductThumbnail
 
 data class MatchProductDetail(
     val name: String,
@@ -363,11 +364,15 @@ fun ProductDetailScreen(
                             .background(Color(0xFFF5F6FA)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = product.categoryIcon,
+                        val catalogImageUrl = ProductCatalog.findProductByNameOrNull(product.name)?.imageUrl
+                        ProductThumbnail(
+                            imageUrl = catalogImageUrl,
                             contentDescription = product.name,
-                            tint = Color(0xFF2A2A2A),
-                            modifier = Modifier.size(90.dp)
+                            fallbackIcon = product.categoryIcon,
+                            modifier = Modifier.fillMaxSize(),
+                            iconSize = 90.dp,
+                            iconTint = Color(0xFF2A2A2A),
+                            imagePadding = 12.dp
                         )
                     }
 
