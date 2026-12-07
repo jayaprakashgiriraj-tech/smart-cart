@@ -99,7 +99,16 @@ fun SearchScreen(
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
-                        onFindMatchesClick(followUpQuery.trim(), selectedCategory, maxBudget.toInt())
+                        val effectiveQuery = followUpQuery.trim().ifBlank {
+                            buildString {
+                                append(selectedCategory)
+                                append(" under ₹").append(maxBudget.toInt())
+                                if (selectedPreferences.isNotEmpty()) {
+                                    append(" with ").append(selectedPreferences.joinToString(", "))
+                                }
+                            }
+                        }
+                        onFindMatchesClick(effectiveQuery, selectedCategory, maxBudget.toInt())
                     }),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -437,7 +446,16 @@ fun SearchScreen(
             // Find my matches Button
             Button(
                 onClick = {
-                    onFindMatchesClick(followUpQuery.trim(), selectedCategory, maxBudget.toInt())
+                    val effectiveQuery = followUpQuery.trim().ifBlank {
+                        buildString {
+                            append(selectedCategory)
+                            append(" under ₹").append(maxBudget.toInt())
+                            if (selectedPreferences.isNotEmpty()) {
+                                append(" with ").append(selectedPreferences.joinToString(", "))
+                            }
+                        }
+                    }
+                    onFindMatchesClick(effectiveQuery, selectedCategory, maxBudget.toInt())
                 },
                 modifier = Modifier
                     .fillMaxWidth()

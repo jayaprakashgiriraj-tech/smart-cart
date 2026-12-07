@@ -1,5 +1,6 @@
 package com.simats.smartcart.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,8 +33,19 @@ import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.storeComparison
+import com.simats.smartcart.network.AiNetworkClient
+import com.simats.smartcart.network.AiParsedFilters
+import com.simats.smartcart.network.AuthNetworkClient
 import com.simats.smartcart.ui.components.ProductThumbnail
 import com.simats.smartcart.ui.components.productFallbackIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 
 @Composable
 fun SearchResultsScreen(
@@ -59,9 +71,156 @@ fun SearchResultsScreen(
         )
     }
 
-    val matchingResults = aiSearchResponse.results
-    val parsedQuery = aiSearchResponse.parsedQuery
-    val aiSummaryText = aiSearchResponse.aiSummary
+    val localResults = aiSearchResponse.results
+    var backendParsedFilters by remember { mutableStateOf<AiParsedFilters?>(null) }
+    var aiSourceLabel by remember { mutableStateOf("local") }
+
+    val parsedQuery = remember(aiSearchResponse.parsedQuery, backendParsedFilters) {
+        val bf = backendParsedFilters
+        if (bf != null) {
+            aiSearchResponse.parsedQuery.copy(
+                category = bf.category ?: aiSearchResponse.parsedQuery.category,
+                maxBudget = bf.maxPrice ?: aiSearchResponse.parsedQuery.maxBudget,
+                detectedBrand = bf.brand ?: aiSearchResponse.parsedQuery.detectedBrand,
+                detectedFeatures = (bf.preferences + bf.keywords).distinct().ifEmpty { aiSearchResponse.parsedQuery.detectedFeatures }
+            )
+        } else {
+            aiSearchResponse.parsedQuery
+        }
+    }
+    val aiSummaryText = remember(aiSearchResponse.aiSummary, backendParsedFilters) {
+        backendParsedFilters?.summary?.takeIf { it.isNotBlank() } ?: aiSearchResponse.aiSummary
+    }
+
+    val trimmedQuery = currentQuery.trim()
+    var backendResults by remember { mutableStateOf<List<AiSearchResultItem>>(emptyList()) }
+    var isBackendSearching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(trimmedQuery, selectedCategory, initialMaxBudget) {
+        if (trimmedQuery.isBlank()) {
+            backendResults = emptyList()
+            backendParsedFilters = null
+            aiSourceLabel = "local"
+            isBackendSearching = false
+            return@LaunchedEffect
+        }
+
+        isBackendSearching = true
+        val aiResponse = AiNetworkClient.searchProducts(
+            query = trimmedQuery,
+            category = if (selectedCategory != "All") selectedCategory else null,
+            maxPrice = if (initialMaxBudget > 0) initialMaxBudget else null,
+            sortBy = "match"
+        )
+
+        val fetched = if (aiResponse != null && aiResponse.success) {
+            if (isActive) {
+                backendParsedFilters = aiResponse.parsedFilters
+                aiSourceLabel = aiResponse.aiSource
+            }
+            if (aiResponse.products.isNotEmpty()) {
+                ProductCatalog.registerDynamicProducts(aiResponse.products)
+            }
+            aiResponse.products.map { p ->
+                val pills = p.specs
+                    .split("·", "|", ",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .take(3)
+                AiSearchResultItem(
+                    product = p,
+                    relevanceScore = p.matchPercentage.toDouble(),
+                    matchPercentage = p.matchPercentage,
+                    matchReason = p.bestFor.ifBlank { "AI catalog match" },
+                    matchedPills = pills
+                )
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                val mappedProducts = mutableListOf<Product>()
+                val queryParams = buildString {
+                    append("query=").append(Uri.encode(trimmedQuery))
+                    if (selectedCategory != "All" && selectedCategory.isNotBlank()) {
+                        append("&category=").append(Uri.encode(selectedCategory))
+                    }
+                    if (initialMaxBudget > 0) {
+                        append("&max_price=").append(initialMaxBudget)
+                    }
+                    append("&sort_by=match")
+                }
+
+                for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+                    if (!isActive) break
+                    val endpoint = "$baseUrl/products/search.php?$queryParams"
+                    try {
+                        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            requestMethod = "GET"
+                        }
+                        if (conn.responseCode in 200..299) {
+                            val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                            val json = JSONObject(body)
+                            val ok = json.optBoolean("success", false) || json.optString("status") == "success"
+                            if (ok) {
+                                val arr = json.optJSONArray("products")
+                                if (arr != null) {
+                                    for (i in 0 until arr.length()) {
+                                        val obj = arr.optJSONObject(i) ?: continue
+                                        val p = ProductCatalog.fromBackendJson(obj) ?: continue
+                                        mappedProducts.add(p)
+                                    }
+                                }
+                                break
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // try next host candidate
+                    }
+                }
+
+                if (mappedProducts.isNotEmpty()) {
+                    ProductCatalog.registerDynamicProducts(mappedProducts)
+                }
+
+                mappedProducts.map { p ->
+                    val pills = p.specs
+                        .split("·", "|", ",")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .take(3)
+                    AiSearchResultItem(
+                        product = p,
+                        relevanceScore = p.matchPercentage.toDouble(),
+                        matchPercentage = p.matchPercentage,
+                        matchReason = p.bestFor.ifBlank { "Catalog match" },
+                        matchedPills = pills
+                    )
+                }
+            }
+        }
+
+        if (isActive) {
+            backendResults = fetched
+            isBackendSearching = false
+        }
+    }
+
+    val matchingResults = remember(localResults, backendResults) {
+        val seenIds = HashSet<String>()
+        buildList {
+            localResults.forEach { item ->
+                if (seenIds.add(item.product.id)) {
+                    add(item)
+                }
+            }
+            backendResults.forEach { item ->
+                if (seenIds.add(item.product.id)) {
+                    add(item)
+                }
+            }
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -341,12 +500,22 @@ fun SearchResultsScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${matchingResults.size} ${if (matchingResults.size == 1) "match" else "matches"}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF5050F0)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isBackendSearching) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF5050F0)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = "${matchingResults.size} ${if (matchingResults.size == 1) "match" else "matches"}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF5050F0)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

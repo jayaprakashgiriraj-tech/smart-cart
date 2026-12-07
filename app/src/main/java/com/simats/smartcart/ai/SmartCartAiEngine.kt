@@ -133,12 +133,12 @@ object SmartCartAiEngine {
     fun parseQuery(rawQuery: String): AiParsedQuery {
         val qLower = rawQuery.lowercase(Locale.ROOT)
 
-        // 1. Extract Budget (e.g. "under 25000", "below 30k", "< 15000", "under ₹5,000")
+        // 1. Extract Budget (e.g. "under 25000", "below 30k", "< 15000", "under ₹20,000")
         var maxBudget: Int? = null
-        val budgetRegex = Regex("""(?:under|below|less than|within|max|<=?)\s*₹?\s*(\d+)(?:\s*(k|thousand))?""", RegexOption.IGNORE_CASE)
+        val budgetRegex = Regex("""(?:under|below|less than|within|max|<=?)\s*(?:₹|rs\.?)?\s*([\d,]+)(?:\s*(k|thousand))?""", RegexOption.IGNORE_CASE)
         val budgetMatch = budgetRegex.find(qLower)
         if (budgetMatch != null) {
-            val numStr = budgetMatch.groupValues[1]
+            val numStr = budgetMatch.groupValues[1].replace(",", "")
             val multiplier = if (budgetMatch.groupValues[2].equals("k", ignoreCase = true) || budgetMatch.groupValues[2].equals("thousand", ignoreCase = true)) 1000 else 1
             maxBudget = numStr.toIntOrNull()?.times(multiplier)
         } else {

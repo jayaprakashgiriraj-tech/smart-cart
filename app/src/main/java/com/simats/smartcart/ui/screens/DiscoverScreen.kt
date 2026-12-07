@@ -1,5 +1,6 @@
 package com.simats.smartcart.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +29,18 @@ import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.storeComparison
+import com.simats.smartcart.network.AuthNetworkClient
 import com.simats.smartcart.ui.components.ProductThumbnail
 import com.simats.smartcart.ui.components.productFallbackIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 
 @Composable
 fun DiscoverScreen(
@@ -78,7 +89,7 @@ fun DiscoverScreen(
         }
     }
 
-    val filteredProducts: List<Product> = remember(aiSearchResponse, selectedCategory) {
+    val localProducts: List<Product> = remember(aiSearchResponse, selectedCategory) {
         if (aiSearchResponse != null) {
             aiSearchResponse.results.map { it.product }
         } else {
@@ -86,6 +97,90 @@ fun DiscoverScreen(
                 ProductCatalog.products
             } else {
                 ProductCatalog.getProductsByCategory(selectedCategory)
+            }
+        }
+    }
+
+    val trimmedQuery = searchQuery.trim()
+    var backendProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var isBackendLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(trimmedQuery, selectedCategory) {
+        if (trimmedQuery.isNotBlank()) {
+            delay(300L)
+        }
+        if (!isActive) return@LaunchedEffect
+
+        isBackendLoading = true
+        val fetched = withContext(Dispatchers.IO) {
+            val mappedProducts = mutableListOf<Product>()
+            val endpointSuffix = if (trimmedQuery.isBlank()) {
+                buildString {
+                    append("products/list.php?limit=100")
+                    if (selectedCategory != "All") {
+                        append("&category=").append(Uri.encode(selectedCategory))
+                    }
+                }
+            } else {
+                buildString {
+                    append("products/search.php?query=").append(Uri.encode(trimmedQuery))
+                    if (selectedCategory != "All") {
+                        append("&category=").append(Uri.encode(selectedCategory))
+                    }
+                    append("&sort_by=match")
+                }
+            }
+
+            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+                if (!isActive) break
+                val endpoint = "$baseUrl/$endpointSuffix"
+                try {
+                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        requestMethod = "GET"
+                    }
+                    if (conn.responseCode in 200..299) {
+                        val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                        val json = JSONObject(body)
+                        val ok = json.optBoolean("success", false) || json.optString("status") == "success"
+                        if (ok) {
+                            val arr = json.optJSONArray("products")
+                            if (arr != null) {
+                                for (i in 0 until arr.length()) {
+                                    val obj = arr.optJSONObject(i) ?: continue
+                                    val p = ProductCatalog.fromBackendJson(obj) ?: continue
+                                    mappedProducts.add(p)
+                                }
+                            }
+                            break
+                        }
+                    }
+                } catch (_: Exception) {
+                    // try next host candidate
+                }
+            }
+
+            if (mappedProducts.isNotEmpty()) {
+                ProductCatalog.registerDynamicProducts(mappedProducts)
+            }
+            mappedProducts
+        }
+
+        if (isActive) {
+            backendProducts = fetched
+            isBackendLoading = false
+        }
+    }
+
+    val filteredProducts: List<Product> = remember(localProducts, backendProducts) {
+        val seenIds = HashSet<String>()
+        buildList {
+            localProducts.forEach { p ->
+                if (seenIds.add(p.id)) add(p)
+            }
+            backendProducts.forEach { p ->
+                if (seenIds.add(p.id)) add(p)
             }
         }
     }
@@ -443,12 +538,22 @@ fun DiscoverScreen(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1E2135)
                 )
-                Text(
-                    text = "${filteredProducts.size} ${if (filteredProducts.size == 1) "match" else "matches"}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF5050F0)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isBackendLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF5050F0)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = "${filteredProducts.size} ${if (filteredProducts.size == 1) "match" else "matches"}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF5050F0)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -509,7 +614,7 @@ fun DiscoverScreen(
                     filteredProducts.forEach { product ->
                         ShortlistProductCard(
                             product = product,
-                            onClick = { onProductClick(product.name) }
+                            onClick = { onProductClick(product.id) }
                         )
                     }
                 }

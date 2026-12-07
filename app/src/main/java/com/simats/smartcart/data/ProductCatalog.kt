@@ -1,5 +1,8 @@
 package com.simats.smartcart.data
 
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
 data class Product(
     val id: String,
     val name: String,
@@ -114,6 +117,9 @@ val Product.priceHistory: ProductPriceHistory
     get() = ProductCatalog.getProductPriceHistory(this)
 
 object ProductCatalog {
+
+    private val dynamicProductsById = ConcurrentHashMap<String, Product>()
+    private val staticProductIds: Set<String> by lazy { products.map { it.id }.toSet() }
 
     val products = listOf(
         // ==================== MOBILES ====================
@@ -2785,6 +2791,30 @@ object ProductCatalog {
         return sorted
     }
 
+    fun registerDynamicProduct(product: Product) {
+        val cleanId = product.id.trim()
+        if (cleanId.isBlank() || cleanId in staticProductIds) return
+        dynamicProductsById.putIfAbsent(cleanId, product)
+    }
+
+    fun registerDynamicProducts(items: List<Product>) {
+        items.forEach { registerDynamicProduct(it) }
+    }
+
+    fun getDynamicProducts(): List<Product> {
+        return dynamicProductsById.values.toList()
+    }
+
+    fun findProductByIdOrNull(id: String): Product? {
+        val clean = try {
+            java.net.URLDecoder.decode(id, "UTF-8")
+        } catch (e: Exception) {
+            id
+        }.trim()
+        if (clean.isBlank()) return null
+        return products.find { it.id == clean } ?: dynamicProductsById[clean]
+    }
+
     fun findProductByNameOrNull(name: String): Product? {
         val clean = try {
             java.net.URLDecoder.decode(name, "UTF-8")
@@ -2794,10 +2824,83 @@ object ProductCatalog {
         if (clean.isBlank()) return null
         return products.find { it.name.equals(clean, ignoreCase = true) }
             ?: products.find { it.name.contains(clean, ignoreCase = true) || clean.contains(it.name, ignoreCase = true) }
+            ?: dynamicProductsById.values.find { it.name.equals(clean, ignoreCase = true) }
+    }
+
+    fun findProductByIdOrName(identifier: String): Product? {
+        val clean = try {
+            java.net.URLDecoder.decode(identifier, "UTF-8")
+        } catch (e: Exception) {
+            identifier
+        }.trim()
+        if (clean.isBlank()) return null
+        // 1. Exact static product ID
+        products.find { it.id == clean }?.let { return it }
+        // 2. Exact dynamic product ID
+        dynamicProductsById[clean]?.let { return it }
+        // 3. Static product name (exact, then existing contains fallback)
+        products.find { it.name.equals(clean, ignoreCase = true) }?.let { return it }
+        products.find { it.name.contains(clean, ignoreCase = true) || clean.contains(it.name, ignoreCase = true) }?.let { return it }
+        // 4. Exact dynamic product name
+        return dynamicProductsById.values.find { it.name.equals(clean, ignoreCase = true) }
+    }
+
+    fun fromBackendJson(json: JSONObject): Product? {
+        val id = json.optString("id", "").trim()
+        val name = json.optString("name", "").trim()
+        if (id.isBlank() || name.isBlank()) return null
+
+        val numericPrice = json.optInt("numeric_price", 0).coerceAtLeast(0)
+        val rawPriceText = json.optString("price_text", "").trim()
+        val priceText = if (rawPriceText.isNotBlank()) {
+            rawPriceText
+        } else if (numericPrice > 0) {
+            formatIndianRupees(numericPrice)
+        } else {
+            "Price unavailable"
+        }
+
+        val needsList = mutableListOf<String>()
+        val needsArr = json.optJSONArray("needs")
+        if (needsArr != null) {
+            for (i in 0 until needsArr.length()) {
+                val tag = needsArr.optString(i, "").trim()
+                if (tag.isNotBlank()) needsList.add(tag)
+            }
+        }
+
+        return Product(
+            id = id,
+            name = name,
+            brand = json.optString("brand", "").trim(),
+            category = json.optString("category_name", "").trim(),
+            subcategory = json.optString("subcategory", "").trim(),
+            price = priceText,
+            numericPrice = numericPrice,
+            rating = json.optString("rating", "").trim().ifBlank { "—" },
+            reviewCount = json.optInt("review_count", 0),
+            stockQuantity = json.optInt("stock_quantity", 0),
+            description = json.optString("description", "").trim(),
+            specs = json.optString("specs", "").trim(),
+            battery = json.optString("battery", "N/A").trim().ifBlank { "N/A" },
+            callMic = json.optString("call_mic", "N/A").trim().ifBlank { "N/A" },
+            weight = json.optString("weight", "N/A").trim().ifBlank { "N/A" },
+            multipoint = json.optString("multipoint", "N/A").trim().ifBlank { "N/A" },
+            activeNC = json.optString("active_nc", "N/A").trim().ifBlank { "N/A" },
+            appEQ = json.optString("app_eq", "N/A").trim().ifBlank { "N/A" },
+            warranty = json.optString("warranty", "1 year").trim().ifBlank { "1 year" },
+            valueScore = json.optDouble("value_score", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+            matchScore = json.optString("match_score_text", "").trim().ifBlank { "Dataset item" },
+            matchPercentage = json.optInt("match_percentage", 0),
+            bestFor = json.optString("best_for", "").trim().ifBlank { "General use" },
+            recommendationSummary = json.optString("recommendation_summary", "").trim(),
+            needs = needsList,
+            imageUrl = json.optString("image_url", "").trim()
+        )
     }
 
     fun getProductByName(name: String): Product {
-        return findProductByNameOrNull(name) ?: products.first()
+        return findProductByIdOrName(name) ?: products.first()
     }
 
     fun isSameComparisonScope(p1: Product, p2: Product): Boolean {

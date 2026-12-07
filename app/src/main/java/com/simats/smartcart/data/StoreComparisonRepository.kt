@@ -43,8 +43,13 @@ data class StorePriceInfo(
     val isStale: Boolean = false,
     val rawPrice: Int? = null,
     val isCheapestNullable: Boolean? = null,
-    val linkType: RetailerLinkType = RetailerLinkType.SEARCH_FALLBACK
+    val linkType: RetailerLinkType = RetailerLinkType.SEARCH_FALLBACK,
+    val priceSource: String? = null,
+    val lastDatabaseUpdate: String? = null,
+    val platformItemId: String? = null
 ) {
+    val isDatasetOffer: Boolean
+        get() = available && (rawPrice ?: 0) > 0 && dataSource == "scraped_dataset"
     val isExactMatch: Boolean
         get() = linkType == RetailerLinkType.EXACT_MATCH
 
@@ -71,7 +76,14 @@ data class ProductStoreComparison(
     val message: String? = null,
     val cheaperStoreNullable: String? = null,
     val savingsNullable: Int? = null,
-    val isLiveComparison: Boolean = false
+    val isLiveComparison: Boolean = false,
+    val priceSource: String? = null,
+    val datasetUpdatedAt: String? = null,
+    val timestampNote: String? = null,
+    val lowestPrice: Int? = null,
+    val savingsPercent: Double? = null,
+    val savingsPercentBasis: String? = null,
+    val isDatasetComparison: Boolean = false
 )
 
 val Product.storeComparison: ProductStoreComparison
@@ -113,6 +125,7 @@ object StoreComparisonRepository {
 
     fun invalidateProductCache(productId: String) {
         cache.remove(productId)
+        cache.remove("dataset:$productId")
     }
 
     fun isAppInstalled(context: Context, packageName: String): Boolean {
@@ -298,8 +311,10 @@ object StoreComparisonRepository {
 
     suspend fun getLiveStoreComparison(product: Product, forceRefresh: Boolean = false): ProductStoreComparison {
         return withContext(Dispatchers.IO) {
+            val datasetIdKey = "dataset:${product.id}"
+            val datasetNameKey = "dataset:${product.name}"
             if (!forceRefresh) {
-                val entry = cache[product.id] ?: cache[product.name]
+                val entry = cache[datasetIdKey] ?: cache[datasetNameKey]
                 if (entry != null) {
                     val age = System.currentTimeMillis() - entry.timestamp
                     if (age < CACHE_TTL_MS && entry.comparison.status != "offline") {
@@ -308,9 +323,9 @@ object StoreComparisonRepository {
                 }
             }
 
-            // Query secure PHP Backend Proxy for live marketplace store comparison (Strictly genuine integrations/compare_prices.php endpoint; legacy mock fallback permanently removed)
+            // Query secure PHP Backend Proxy for dataset-only store comparison (Strictly genuine integrations/compare_prices.php endpoint; legacy mock fallback permanently removed)
             for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
-                val endpoint = "$baseUrl/integrations/compare_prices.php?product_name=${Uri.encode(product.name)}&product_id=${product.id}"
+                val endpoint = "$baseUrl/integrations/compare_prices.php?product_name=${Uri.encode(product.name)}&product_id=${product.id}&source=dataset"
                 try {
                     val url = URL(endpoint)
                     val conn = url.openConnection() as HttpURLConnection
@@ -324,8 +339,8 @@ object StoreComparisonRepository {
                         val json = JSONObject(responseText)
                         val comp = parseJsonComparison(product, json)
                         val cacheEntry = CacheEntry(comp, System.currentTimeMillis())
-                        cache[product.id] = cacheEntry
-                        cache[product.name] = cacheEntry
+                        cache[datasetIdKey] = cacheEntry
+                        cache[datasetNameKey] = cacheEntry
                         return@withContext comp
                     }
                 } catch (_: Exception) {
@@ -527,6 +542,15 @@ object StoreComparisonRepository {
 
         val appPackage = storeObj.optString("app_package", defaultPackage)
         val accentColor = storeObj.optString("accent_color", defaultAccent)
+        val storePriceSource = if (storeObj.has("price_source") && !storeObj.isNull("price_source")) {
+            storeObj.optString("price_source").ifBlank { null }
+        } else null
+        val lastDatabaseUpdate = if (storeObj.has("last_database_update") && !storeObj.isNull("last_database_update")) {
+            storeObj.optString("last_database_update").ifBlank { null }
+        } else null
+        val platformItemId = if (storeObj.has("platform_item_id") && !storeObj.isNull("platform_item_id")) {
+            storeObj.optString("platform_item_id").ifBlank { null }
+        } else null
 
         return StorePriceInfo(
             storeName = storeName,
@@ -551,7 +575,10 @@ object StoreComparisonRepository {
             isStale = isStale,
             rawPrice = rawPrice,
             isCheapestNullable = isCheapestNullable,
-            linkType = linkType
+            linkType = linkType,
+            priceSource = storePriceSource,
+            lastDatabaseUpdate = lastDatabaseUpdate,
+            platformItemId = platformItemId
         )
     }
 
@@ -607,6 +634,15 @@ object StoreComparisonRepository {
         val status = json.optString("status", "success")
         val message = if (json.has("message") && !json.isNull("message")) json.optString("message") else null
         val rootCompAvailable = json.optBoolean("comparison_available", false)
+        val rootPriceSource = if (json.has("price_source") && !json.isNull("price_source")) {
+            json.optString("price_source").ifBlank { null }
+        } else null
+        val datasetUpdatedAt = if (json.has("dataset_updated_at") && !json.isNull("dataset_updated_at")) {
+            json.optString("dataset_updated_at").ifBlank { null }
+        } else null
+        val timestampNote = if (json.has("timestamp_note") && !json.isNull("timestamp_note")) {
+            json.optString("timestamp_note").ifBlank { null }
+        } else null
 
         val storesObj = json.optJSONObject("stores")
         val amzObj = storesObj?.optJSONObject("amazon")
@@ -637,6 +673,9 @@ object StoreComparisonRepository {
         val savings: Int
         val savingsFormatted: String
         val verdict: String
+        val lowestPrice: Int?
+        val savingsPercent: Double?
+        val savingsPercentBasis: String?
 
         if (hasComparison) {
             val comp = compObj!!
@@ -644,11 +683,24 @@ object StoreComparisonRepository {
             savings = comp.optInt("savings", 0)
             savingsFormatted = comp.optString("savings_formatted", ProductCatalog.formatIndianRupees(savings))
             verdict = comp.optString("verdict", "")
+            lowestPrice = if (comp.has("lowest_price") && !comp.isNull("lowest_price")) {
+                val lp = comp.optInt("lowest_price", 0)
+                if (lp > 0) lp else null
+            } else null
+            savingsPercent = if (comp.has("savings_percent") && !comp.isNull("savings_percent")) {
+                comp.optDouble("savings_percent").takeIf { !it.isNaN() }
+            } else null
+            savingsPercentBasis = if (comp.has("savings_percent_basis") && !comp.isNull("savings_percent_basis")) {
+                comp.optString("savings_percent_basis").ifBlank { null }
+            } else null
         } else {
             // Comparison is unavailable: strictly NO winner, NO savings calculation!
             cheaperStore = "None"
             savings = 0
             savingsFormatted = "₹0"
+            lowestPrice = null
+            savingsPercent = null
+            savingsPercentBasis = null
             verdict = message ?: if (amz.available && flp.available) {
                 "Displaying store quotes for reference. A live comparison verdict requires fresh live responses from both marketplaces."
             } else if (amz.available) {
@@ -661,7 +713,11 @@ object StoreComparisonRepository {
         }
 
         val productObj = json.optJSONObject("product")
-        val basePriceFormatted = productObj?.optString("base_price_formatted") ?: product.price
+        val basePriceFormatted = if (productObj != null && productObj.has("base_price_formatted") && !productObj.isNull("base_price_formatted")) {
+            productObj.optString("base_price_formatted").ifBlank { product.price }
+        } else {
+            product.price
+        }
 
         // Sort available stores first, then by price
         val allStores = listOf(amz, flp).sortedWith(
@@ -671,6 +727,10 @@ object StoreComparisonRepository {
         val isLiveComparison = hasComparison &&
                 amz.dataSource in listOf("live_rapidapi", "live_amazon_paapi") &&
                 flp.dataSource == "live_affiliate"
+
+        val isDatasetComparison = hasComparison &&
+                amz.dataSource == "scraped_dataset" &&
+                flp.dataSource == "scraped_dataset"
 
         return ProductStoreComparison(
             productId = product.id,
@@ -688,7 +748,14 @@ object StoreComparisonRepository {
             message = message,
             cheaperStoreNullable = if (hasComparison && cheaperStore != "None") cheaperStore else null,
             savingsNullable = if (hasComparison) savings else null,
-            isLiveComparison = isLiveComparison
+            isLiveComparison = isLiveComparison,
+            priceSource = rootPriceSource,
+            datasetUpdatedAt = datasetUpdatedAt,
+            timestampNote = timestampNote,
+            lowestPrice = lowestPrice,
+            savingsPercent = savingsPercent,
+            savingsPercentBasis = savingsPercentBasis,
+            isDatasetComparison = isDatasetComparison
         )
     }
 

@@ -1,5 +1,6 @@
 package com.simats.smartcart.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,14 +22,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.WishlistRepository
 import com.simats.smartcart.data.priceHistory
+import com.simats.smartcart.network.AuthNetworkClient
 import com.simats.smartcart.ui.components.ProductThumbnail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class MatchProductDetail(
     val name: String,
@@ -118,34 +129,165 @@ fun ProductDetailScreen(
     onCompareClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var showCompareSheet by remember { mutableStateOf(false) }
-    val currentProductDetail = remember(productName) {
-        val existing = matchProductsList.find { it.name.equals(productName, ignoreCase = true) }
-        val cat = ProductCatalog.findProductByNameOrNull(productName)
+    var retryTrigger by remember { mutableIntStateOf(0) }
+
+    val decodedIdentifier = remember(productName) {
+        try {
+            java.net.URLDecoder.decode(productName, "UTF-8").trim()
+        } catch (_: Exception) {
+            productName.trim()
+        }
+    }
+
+    var resolvedCatalogProduct by remember(decodedIdentifier) {
+        mutableStateOf(ProductCatalog.findProductByIdOrName(decodedIdentifier))
+    }
+    var isLoadingProduct by remember(decodedIdentifier) {
+        mutableStateOf(resolvedCatalogProduct == null && decodedIdentifier.isNotBlank())
+    }
+    var notFoundError by remember(decodedIdentifier) { mutableStateOf(decodedIdentifier.isBlank()) }
+    var networkError by remember(decodedIdentifier) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(decodedIdentifier, retryTrigger) {
+        if (resolvedCatalogProduct != null || decodedIdentifier.isBlank()) {
+            isLoadingProduct = false
+            return@LaunchedEffect
+        }
+        isLoadingProduct = true
+        notFoundError = false
+        networkError = null
+
+        val fetchResult = withContext(Dispatchers.IO) {
+            var got404 = false
+            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+                val endpoint = "$baseUrl/products/detail.php?id=${Uri.encode(decodedIdentifier)}"
+                try {
+                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        requestMethod = "GET"
+                    }
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                        val json = JSONObject(body)
+                        val prodObj = json.optJSONObject("product")
+                        val mapped = if (json.optBoolean("success", false) && prodObj != null) {
+                            ProductCatalog.fromBackendJson(prodObj)
+                        } else null
+                        if (mapped != null) {
+                            ProductCatalog.registerDynamicProduct(mapped)
+                            return@withContext Triple(mapped, false, null)
+                        }
+                    } else if (code == 404) {
+                        got404 = true
+                        break
+                    }
+                } catch (_: Exception) {
+                    // try next host candidate
+                }
+            }
+            if (got404) {
+                Triple(null, true, null)
+            } else {
+                Triple(null, false, "Unable to load product details. Please check your connection.")
+            }
+        }
+
+        resolvedCatalogProduct = fetchResult.first
+        notFoundError = fetchResult.second
+        networkError = fetchResult.third
+        isLoadingProduct = false
+    }
+
+    if (resolvedCatalogProduct == null) {
+        Scaffold(containerColor = Color(0xFFFAFBFF)) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (isLoadingProduct) {
+                    CircularProgressIndicator(color = Color(0xFF5050F0))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Loading product details...",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF1E2135)
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (notFoundError) Icons.Outlined.SearchOff else Icons.Outlined.WifiOff,
+                        contentDescription = null,
+                        tint = Color(0xFF5050F0),
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = if (notFoundError) "Product not found" else "Could not load product",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E2135)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = networkError ?: "No matching product was found for \"$decodedIdentifier\".",
+                        fontSize = 13.sp,
+                        color = Color(0xFF7A8398),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onBackClick) {
+                            Text("Go Back")
+                        }
+                        if (!notFoundError) {
+                            Button(
+                                onClick = { retryTrigger++ },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5050F0))
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val activeCatalogProduct = resolvedCatalogProduct!!
+
+    val currentProductDetail = remember(activeCatalogProduct) {
+        val existing = matchProductsList.find { it.name.equals(activeCatalogProduct.name, ignoreCase = true) }
         if (existing != null) {
-            if (cat != null) existing.copy(price = cat.price, rating = cat.rating) else existing
+            existing.copy(price = activeCatalogProduct.price, rating = activeCatalogProduct.rating)
         } else {
-            val cat = ProductCatalog.getProductByName(productName)
-            val icon = when (cat.category) {
+            val icon = when (activeCatalogProduct.category) {
                 "Mobiles" -> Icons.Outlined.Smartphone
                 "Laptops" -> Icons.Outlined.Laptop
-                "Audio" -> if (cat.subcategory == "Speakers") Icons.Outlined.Speaker else Icons.Outlined.Headphones
-                "Fashion" -> if (cat.needs.contains("Watches")) Icons.Outlined.Watch else if (cat.needs.contains("Accessories")) Icons.Outlined.ShoppingBag else Icons.Outlined.Checkroom
+                "Audio" -> if (activeCatalogProduct.subcategory == "Speakers") Icons.Outlined.Speaker else Icons.Outlined.Headphones
+                "Fashion" -> if (activeCatalogProduct.needs.contains("Watches")) Icons.Outlined.Watch else if (activeCatalogProduct.needs.contains("Accessories")) Icons.Outlined.ShoppingBag else Icons.Outlined.Checkroom
                 "Home Appliances" -> Icons.Outlined.Kitchen
                 else -> Icons.Outlined.AutoAwesome
             }
-            val specParts = cat.specs.split("·").map { it.trim() }
-            val s1 = specParts.getOrNull(0) ?: cat.category
-            val s2 = specParts.getOrNull(1) ?: cat.subcategory
-            val s3 = specParts.getOrNull(2) ?: cat.brand
+            val specParts = activeCatalogProduct.specs.split("·").map { it.trim() }.filter { it.isNotBlank() }
+            val s1 = specParts.getOrNull(0) ?: activeCatalogProduct.category.ifBlank { "Product" }
+            val s2 = specParts.getOrNull(1) ?: activeCatalogProduct.subcategory.ifBlank { "Details" }
+            val s3 = specParts.getOrNull(2) ?: activeCatalogProduct.brand.ifBlank { "Verified" }
             MatchProductDetail(
-                name = cat.name,
-                brand = cat.brand,
-                category = cat.category,
-                subcategory = cat.subcategory,
-                price = cat.price,
-                rating = cat.rating,
-                recIndex = "Top Recommendation",
-                categoryBadge = cat.bestFor.uppercase(),
+                name = activeCatalogProduct.name,
+                brand = activeCatalogProduct.brand,
+                category = activeCatalogProduct.category,
+                subcategory = activeCatalogProduct.subcategory,
+                price = activeCatalogProduct.price,
+                rating = activeCatalogProduct.rating,
+                recIndex = "Product Details",
+                categoryBadge = activeCatalogProduct.bestFor.uppercase(),
                 categoryIcon = icon,
                 decisionTag = "BUY",
                 decisionTagBg = Color(0xFFE6F5F0),
@@ -153,21 +295,21 @@ fun ProductDetailScreen(
                 spec1 = s1,
                 spec2 = s2,
                 spec3 = s3,
-                matchPercentage = cat.matchScore,
-                matchProgress = cat.matchPercentage / 100f,
-                valueScore = "${cat.valueScore} /10",
-                whyText = cat.recommendationSummary,
-                needs = cat.needs
+                matchPercentage = activeCatalogProduct.matchScore,
+                matchProgress = (activeCatalogProduct.matchPercentage / 100f).coerceIn(0f, 1f),
+                valueScore = "${activeCatalogProduct.valueScore} /10",
+                whyText = activeCatalogProduct.recommendationSummary.ifBlank { activeCatalogProduct.description },
+                needs = activeCatalogProduct.needs
             )
         }
     }
 
     var currentIndex by remember {
-        val initial = matchProductsList.indexOfFirst { it.name.equals(productName, ignoreCase = true) }
+        val initial = matchProductsList.indexOfFirst { it.name.equals(activeCatalogProduct.name, ignoreCase = true) }
         mutableIntStateOf(if (initial >= 0) initial else 0)
     }
 
-    val product = if (matchProductsList.any { it.name.equals(productName, ignoreCase = true) }) {
+    val product = if (matchProductsList.any { it.name.equals(activeCatalogProduct.name, ignoreCase = true) }) {
         matchProductsList[currentIndex]
     } else {
         currentProductDetail
@@ -427,8 +569,8 @@ fun ProductDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Lowest & Highest Price Sold Quick Strip
-                    val priceHist = remember(product.name) {
-                        ProductCatalog.getProductByName(product.name).priceHistory
+                    val priceHist = remember(activeCatalogProduct.id) {
+                        activeCatalogProduct.priceHistory
                     }
                     Row(
                         modifier = Modifier
@@ -464,7 +606,7 @@ fun ProductDetailScreen(
                             )
                         }
                         Text(
-                            text = "Live tracking",
+                            text = "Sample price range",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF5050F0)
@@ -474,10 +616,7 @@ fun ProductDetailScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // LIVE AMAZON VS FLIPKART PRICE COMPARISON
-                    val catalogProduct = remember(product.name) {
-                        ProductCatalog.getProductByName(product.name)
-                    }
-                    AmazonFlipkartCompareCard(product = catalogProduct)
+                    AmazonFlipkartCompareCard(product = activeCatalogProduct)
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -571,7 +710,7 @@ fun ProductDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = { onViewDetailsClick(product.name) },
+                            onClick = { onViewDetailsClick(activeCatalogProduct.id) },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
@@ -656,9 +795,8 @@ fun ProductDetailScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable {
-                            val baseP = ProductCatalog.getProductByName(product.name)
-                            val rival = ProductCatalog.getSimilarProducts(baseP).firstOrNull()?.name ?: "Apple iPhone 15"
-                            onCompareClick(product.name, rival)
+                            val rivalId = ProductCatalog.getSimilarProducts(activeCatalogProduct).firstOrNull()?.id ?: "mob_ip15"
+                            onCompareClick(activeCatalogProduct.id, rivalId)
                         }
                     ) {
                         Text(
@@ -682,12 +820,11 @@ fun ProductDetailScreen(
         }
 
         if (showCompareSheet) {
-            val baseP = ProductCatalog.getProductByName(product.name)
             CompareProductSheet(
-                baseProduct = baseP,
+                baseProduct = activeCatalogProduct,
                 onSelectProduct = { chosen ->
                     showCompareSheet = false
-                    onCompareClick(product.name, chosen.name)
+                    onCompareClick(activeCatalogProduct.id, chosen.id)
                 },
                 onDismiss = { showCompareSheet = false }
             )
