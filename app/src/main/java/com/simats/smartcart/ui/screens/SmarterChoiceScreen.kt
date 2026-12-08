@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.SavedComparisonRepository
+import com.simats.smartcart.network.AiCompareResult
+import com.simats.smartcart.network.AiNetworkClient
+import kotlinx.coroutines.isActive
 
 @Composable
 fun SmarterChoiceScreen(
@@ -38,9 +41,17 @@ fun SmarterChoiceScreen(
 ) {
     var selectedBottomTab by remember { mutableIntStateOf(2) } // 2 is Compare tab
 
-    val product1 = remember(product1Name) { ProductCatalog.getProductByName(product1Name) }
-    val product2 = remember(product2Name) { ProductCatalog.getProductByName(product2Name) }
+    val product1 = remember(product1Name) { ProductCatalog.findProductByIdOrName(product1Name) ?: ProductCatalog.products.first() }
+    val product2 = remember(product2Name) { ProductCatalog.findProductByIdOrName(product2Name) ?: ProductCatalog.products.first() }
     val aiComparison = remember(product1, product2) { SmartCartAiEngine.compare(product1, product2) }
+    var backendCompare by remember(product1.id, product2.id) { mutableStateOf<AiCompareResult?>(null) }
+
+    LaunchedEffect(product1.id, product2.id) {
+        val res = AiNetworkClient.compareProducts(product1.id, product2.id)
+        if (isActive) {
+            backendCompare = res
+        }
+    }
     val isSaved = SavedComparisonRepository.isSaved(product1.name, product2.name)
     val winner = aiComparison.overallWinner
     val loser = if (winner.id == product1.id) product2 else product1
@@ -131,7 +142,11 @@ fun SmarterChoiceScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Illustrative data - not live retailer or review data",
+                    text = when {
+                        backendCompare?.aiSource == "gemini" -> "Gemini AI explanation grounded in catalog & stored dataset prices"
+                        backendCompare != null -> "Stored catalog & dataset comparison (fallback)"
+                        else -> "Offline comparison - not live retailer data"
+                    },
                     fontSize = 11.sp,
                     color = Color(0xFF5050F0),
                     fontWeight = FontWeight.Medium
@@ -181,11 +196,40 @@ fun SmarterChoiceScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = aiComparison.verdictSummary,
+                        text = backendCompare?.aiSummary?.ifBlank { null } ?: aiComparison.verdictSummary,
                         fontSize = 13.sp,
                         color = Color(0xFF7A8398),
                         lineHeight = 18.sp
                     )
+                    if (backendCompare != null) {
+                        if (backendCompare!!.buyerRecommendation.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = backendCompare!!.buyerRecommendation,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF5050F0)
+                            )
+                        }
+                        val fmtStored: (String, com.simats.smartcart.network.AiStoredPlatformPrice?) -> String = { store, sp ->
+                            when {
+                                sp == null || !sp.available -> "$store: Unavailable"
+                                sp.isStale -> "$store: ${sp.priceFormatted} (Stale)"
+                                else -> "$store: ${sp.priceFormatted}"
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "${product1.brand} stored (not live): ${fmtStored("Amazon", backendCompare!!.p1Amazon)} · ${fmtStored("Flipkart", backendCompare!!.p1Flipkart)}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF7A8398)
+                        )
+                        Text(
+                            text = "${product2.brand} stored (not live): ${fmtStored("Amazon", backendCompare!!.p2Amazon)} · ${fmtStored("Flipkart", backendCompare!!.p2Flipkart)}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF7A8398)
+                        )
+                    }
                 }
             }
 

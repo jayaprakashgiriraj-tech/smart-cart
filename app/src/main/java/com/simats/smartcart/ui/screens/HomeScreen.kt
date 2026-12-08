@@ -36,6 +36,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
+import com.simats.smartcart.network.AiInsightsResponse
+import com.simats.smartcart.network.AiNetworkClient
+import kotlinx.coroutines.isActive
 
 @Composable
 fun HomeScreen(
@@ -45,8 +48,24 @@ fun HomeScreen(
     onCompareClick: () -> Unit = {},
     onSearchClick: (String) -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onSeeAllClick: (String, String, Int) -> Unit = { _, _, _ -> }
+    onSeeAllClick: (String, String, Int) -> Unit = { _, _, _ -> },
+    onAiChatClick: () -> Unit = {}
 ) {
+    var insightsState by remember { mutableStateOf<AiInsightsResponse?>(null) }
+    var isLoadingInsights by remember { mutableStateOf(true) }
+    var insightsOffline by remember { mutableStateOf(false) }
+    var insightsRefreshKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(insightsRefreshKey) {
+        isLoadingInsights = true
+        insightsOffline = false
+        val res = AiNetworkClient.fetchInsights()
+        if (isActive) {
+            insightsState = res
+            insightsOffline = (res == null)
+            isLoadingInsights = false
+        }
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedBottomTab by remember { mutableIntStateOf(0) }
     var selectedCategory by remember { mutableStateOf("Audio") }
@@ -177,20 +196,48 @@ fun HomeScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = { },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFECEFF8), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = "Notifications",
-                        tint = Color(0xFF5050F0),
-                        modifier = Modifier.size(20.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onAiChatClick,
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFEEF0FF),
+                        border = BorderStroke(1.dp, Color(0xFFD6DDF8))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = "AI Chat",
+                                tint = Color(0xFF5050F0),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Ask AI",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF5050F0)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFECEFF8), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Notifications",
+                            tint = Color(0xFF5050F0),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -739,6 +786,131 @@ fun HomeScreen(
                         tint = Color(0xFF7A8398),
                         modifier = Modifier.size(20.dp)
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Smart Shopping Insights Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Smart Shopping Insights",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1E2135)
+                )
+                if (insightsState != null) {
+                    Text(
+                        text = if (insightsState!!.aiSource == "gemini") "Gemini AI" else "Catalog Fallback",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF5050F0)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when {
+                isLoadingInsights -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF5050F0))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Loading shopping insights...", fontSize = 12.sp, color = Color(0xFF7A8398))
+                        }
+                    }
+                }
+                insightsOffline -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Offline: unable to reach insights server.", fontSize = 12.sp, color = Color(0xFF7A8398))
+                            TextButton(onClick = { insightsRefreshKey++ }) {
+                                Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5050F0))
+                            }
+                        }
+                    }
+                }
+                insightsState == null || insightsState!!.insights.isEmpty() -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                    ) {
+                        Text(
+                            text = "No shopping insights available yet.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF7A8398),
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        insightsState!!.insights.forEach { insight ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (!insight.productId.isNullOrBlank()) {
+                                            Modifier.clickable { onProductClick(insight.productId) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = insight.tag.uppercase(),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF5050F0)
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = insight.title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E2135)
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = insight.summary,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF7A8398),
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

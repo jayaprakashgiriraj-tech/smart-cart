@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.Product
 import com.simats.smartcart.data.ProductCatalog
+import com.simats.smartcart.network.AiCompareResult
+import com.simats.smartcart.network.AiNetworkClient
+import kotlinx.coroutines.isActive
 
 data class SpecRowData(
     val label: String,
@@ -138,8 +141,8 @@ fun SmartComparisonScreen(
 
     var currentProd1Name by remember(product1Name) { mutableStateOf(product1Name) }
     var currentProd2Name by remember(product2Name, product1Name) {
-        val p1 = ProductCatalog.getProductByName(product1Name)
-        val candidate = ProductCatalog.getProductByName(product2Name)
+        val p1 = ProductCatalog.findProductByIdOrName(product1Name) ?: ProductCatalog.products.first()
+        val candidate = ProductCatalog.findProductByIdOrName(product2Name) ?: ProductCatalog.products.first()
         val initialP2 = if (ProductCatalog.isSameComparisonScope(p1, candidate) && candidate.id != p1.id) {
             candidate.name
         } else {
@@ -148,11 +151,19 @@ fun SmartComparisonScreen(
         mutableStateOf(initialP2)
     }
 
-    val product1 = remember(currentProd1Name) { ProductCatalog.getProductByName(currentProd1Name) }
-    val product2 = remember(currentProd2Name) { ProductCatalog.getProductByName(currentProd2Name) }
+    val product1 = remember(currentProd1Name) { ProductCatalog.findProductByIdOrName(currentProd1Name) ?: ProductCatalog.products.first() }
+    val product2 = remember(currentProd2Name) { ProductCatalog.findProductByIdOrName(currentProd2Name) ?: ProductCatalog.products.first() }
 
     val aiComparison = remember(product1, product2) {
         SmartCartAiEngine.compare(product1, product2)
+    }
+    var backendCompare by remember(product1.id, product2.id) { mutableStateOf<AiCompareResult?>(null) }
+
+    LaunchedEffect(product1.id, product2.id) {
+        val res = AiNetworkClient.compareProducts(product1.id, product2.id)
+        if (isActive) {
+            backendCompare = res
+        }
     }
 
     var showChangeP1Sheet by remember { mutableStateOf(false) }
@@ -261,7 +272,11 @@ fun SmartComparisonScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Illustrative data - not live retailer or review data",
+                    text = when {
+                        backendCompare?.aiSource == "gemini" -> "Gemini AI comparison grounded in catalog & stored dataset prices"
+                        backendCompare != null -> "Stored catalog & dataset comparison (fallback)"
+                        else -> "Offline comparison - not live retailer data"
+                    },
                     fontSize = 11.sp,
                     color = Color(0xFF5050F0),
                     fontWeight = FontWeight.Medium
@@ -611,6 +626,60 @@ fun SmartComparisonScreen(
                             colors = SuggestionChipDefaults.suggestionChipColors(
                                 containerColor = Color.White
                             )
+                        )
+                    }
+                }
+            }
+
+            if (backendCompare != null && backendCompare!!.aiSummary.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF2F4FF)),
+                    border = BorderStroke(1.dp, Color(0xFFE2E6F5))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = if (backendCompare!!.aiSource == "gemini") "GEMINI COMPARISON INSIGHT" else "CATALOG COMPARISON INSIGHT",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF5050F0),
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = backendCompare!!.aiSummary,
+                            fontSize = 12.sp,
+                            color = Color(0xFF1E2135),
+                            lineHeight = 17.sp
+                        )
+                        if (backendCompare!!.buyerRecommendation.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = backendCompare!!.buyerRecommendation,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF5050F0)
+                            )
+                        }
+                        val formatStoredLine: (String, com.simats.smartcart.network.AiStoredPlatformPrice?) -> String = { store, sp ->
+                            when {
+                                sp == null || !sp.available -> "$store: Unavailable"
+                                sp.isStale -> "$store: ${sp.priceFormatted} (Stale dataset)"
+                                else -> "$store: ${sp.priceFormatted} (Stored dataset)"
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "${product1.brand} stored prices (not live) — ${formatStoredLine("Amazon", backendCompare!!.p1Amazon)} · ${formatStoredLine("Flipkart", backendCompare!!.p1Flipkart)}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF7A8398)
+                        )
+                        Text(
+                            text = "${product2.brand} stored prices (not live) — ${formatStoredLine("Amazon", backendCompare!!.p2Amazon)} · ${formatStoredLine("Flipkart", backendCompare!!.p2Flipkart)}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF7A8398)
                         )
                     }
                 }

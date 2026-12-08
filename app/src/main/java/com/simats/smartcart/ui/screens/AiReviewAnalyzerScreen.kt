@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.ProductCatalog
+import com.simats.smartcart.network.AiNetworkClient
+import com.simats.smartcart.network.AiReviewAnalysisResult
+import kotlinx.coroutines.isActive
 
 @Composable
 fun AiReviewAnalyzerScreen(
@@ -29,10 +32,39 @@ fun AiReviewAnalyzerScreen(
     onBackClick: () -> Unit = {}
 ) {
     val product = remember(productName) {
-        ProductCatalog.getProductByName(productName) ?: ProductCatalog.products.first()
+        ProductCatalog.findProductByIdOrName(productName) ?: ProductCatalog.products.first()
     }
-    val aiReviewSummary = remember(product) {
+    val localSummary = remember(product) {
         SmartCartAiEngine.summarizeReviews(product)
+    }
+    var backendReview by remember(product.id) { mutableStateOf<AiReviewAnalysisResult?>(null) }
+    var isLoading by remember(product.id) { mutableStateOf(true) }
+
+    LaunchedEffect(product.id) {
+        isLoading = true
+        val res = AiNetworkClient.analyzeReviews(product.id)
+        if (isActive) {
+            backendReview = res
+            isLoading = false
+        }
+    }
+
+    val reviewsAvailable = backendReview?.reviewsAvailable ?: true
+    val aiReviewSummary = remember(localSummary, backendReview) {
+        val br = backendReview
+        if (br != null && br.reviewsAvailable) {
+            localSummary.copy(
+                positivePercent = br.positivePercent,
+                neutralPercent = br.neutralPercent,
+                criticalPercent = br.criticalPercent,
+                summaryText = br.aiSummary.ifBlank { localSummary.summaryText },
+                topLovedFeatures = br.pros.ifEmpty { localSummary.topLovedFeatures },
+                commonComplaints = br.cons.ifEmpty { localSummary.commonComplaints },
+                recommendationVerdict = br.verdict.ifBlank { localSummary.recommendationVerdict }
+            )
+        } else {
+            localSummary
+        }
     }
     Scaffold(
         containerColor = Color(0xFFFAFBFF)
@@ -109,7 +141,13 @@ fun AiReviewAnalyzerScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Illustrative data - not live retailer or review data",
+                    text = when {
+                        isLoading -> "Checking stored review dataset..."
+                        backendReview != null && !reviewsAvailable -> "No stored review records in database"
+                        backendReview?.aiSource == "gemini" -> "Gemini AI summary (grounded in stored reviews)"
+                        backendReview != null -> "Stored review dataset summary (fallback)"
+                        else -> "Offline local fallback - not live retailer data"
+                    },
                     fontSize = 11.sp,
                     color = Color(0xFF5050F0),
                     fontWeight = FontWeight.Medium
@@ -131,7 +169,11 @@ fun AiReviewAnalyzerScreen(
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = "SYNTHETIC AI ANALYSIS DATASET",
+                        text = when {
+                            backendReview != null && !reviewsAvailable -> "CATALOG RATING ONLY (NO STORED REVIEWS)"
+                            backendReview != null -> backendReview!!.datasetLabel
+                            else -> "LOCAL FALLBACK ANALYSIS"
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF9AA4B8),
@@ -139,7 +181,11 @@ fun AiReviewAnalyzerScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${product.reviewCount} customer reviews analyzed · ${product.category}",
+                        text = if (backendReview != null && !reviewsAvailable) {
+                            "${product.reviewCount} catalog ratings · 0 stored text reviews"
+                        } else {
+                            "${product.reviewCount} customer reviews analyzed · ${product.category}"
+                        },
                         fontSize = 11.sp,
                         color = Color(0xFF7A8398)
                     )
@@ -184,19 +230,29 @@ fun AiReviewAnalyzerScreen(
 
                         Spacer(modifier = Modifier.width(16.dp))
 
-                        // Star Breakdown Bars Column
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val posFrac = aiReviewSummary.positivePercent / 100f
-                            val neuFrac = aiReviewSummary.neutralPercent / 100f
-                            val critFrac = aiReviewSummary.criticalPercent / 100f
-                            StarBreakdownRow(starLabel = "5", count = "${(posFrac * 120).toInt()}", progress = posFrac)
-                            StarBreakdownRow(starLabel = "4", count = "${(posFrac * 40).toInt()}", progress = posFrac * 0.4f)
-                            StarBreakdownRow(starLabel = "3", count = "${(neuFrac * 35).toInt()}", progress = neuFrac)
-                            StarBreakdownRow(starLabel = "2", count = "${(critFrac * 20).toInt()}", progress = critFrac * 0.6f)
-                            StarBreakdownRow(starLabel = "1", count = "${(critFrac * 10).toInt()}", progress = critFrac * 0.3f)
+                        if (backendReview != null && !reviewsAvailable) {
+                            Text(
+                                text = "Catalog rating only. No stored customer review breakdown is available in the database.",
+                                fontSize = 12.sp,
+                                color = Color(0xFF7A8398),
+                                lineHeight = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            // Star Breakdown Bars Column
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val posFrac = aiReviewSummary.positivePercent / 100f
+                                val neuFrac = aiReviewSummary.neutralPercent / 100f
+                                val critFrac = aiReviewSummary.criticalPercent / 100f
+                                StarBreakdownRow(starLabel = "5", count = "${(posFrac * 120).toInt()}", progress = posFrac)
+                                StarBreakdownRow(starLabel = "4", count = "${(posFrac * 40).toInt()}", progress = posFrac * 0.4f)
+                                StarBreakdownRow(starLabel = "3", count = "${(neuFrac * 35).toInt()}", progress = neuFrac)
+                                StarBreakdownRow(starLabel = "2", count = "${(critFrac * 20).toInt()}", progress = critFrac * 0.6f)
+                                StarBreakdownRow(starLabel = "1", count = "${(critFrac * 10).toInt()}", progress = critFrac * 0.3f)
+                            }
                         }
                     }
                 }
@@ -235,7 +291,11 @@ fun AiReviewAnalyzerScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = aiReviewSummary.summaryText,
+                        text = if (backendReview != null && !reviewsAvailable) {
+                            backendReview!!.aiSummary
+                        } else {
+                            aiReviewSummary.summaryText
+                        },
                         fontSize = 12.sp,
                         color = Color(0xFF5050F0),
                         lineHeight = 18.sp,
@@ -244,186 +304,188 @@ fun AiReviewAnalyzerScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (backendReview == null || reviewsAvailable) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // Sample Sentiment Section
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Customer Sentiment",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E2135)
-                )
-                Text(
-                    text = "AI NLP Classified",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF5050F0)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Sentiment Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape)
-            ) {
-                val pWeight = (aiReviewSummary.positivePercent.toFloat() / 100f).coerceAtLeast(0.05f)
-                val nWeight = (aiReviewSummary.neutralPercent.toFloat() / 100f).coerceAtLeast(0.05f)
-                val cWeight = (aiReviewSummary.criticalPercent.toFloat() / 100f).coerceAtLeast(0.05f)
-                Box(
-                    modifier = Modifier
-                        .weight(pWeight)
-                        .fillMaxHeight()
-                        .background(Color(0xFF1A8068))
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(nWeight)
-                        .fillMaxHeight()
-                        .background(Color(0xFFD6DDF5))
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(cWeight)
-                        .fillMaxHeight()
-                        .background(Color(0xFFE53935))
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Sentiment Labels
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${aiReviewSummary.positivePercent}% positive",
-                    fontSize = 11.sp,
-                    color = Color(0xFF1A8068),
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${aiReviewSummary.neutralPercent}% neutral",
-                    fontSize = 11.sp,
-                    color = Color(0xFF7A8398),
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "${aiReviewSummary.criticalPercent}% critical",
-                    fontSize = 11.sp,
-                    color = Color(0xFFE53935),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Common Praise & Complaints Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Praise Card
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                // Sample Sentiment Section
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    Text(
+                        text = "Customer Sentiment",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E2135)
+                    )
+                    Text(
+                        text = if (backendReview?.aiSource == "gemini") "Gemini AI Classified" else "Stored / Local Classified",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF5050F0)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Sentiment Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                ) {
+                    val pWeight = (aiReviewSummary.positivePercent.toFloat() / 100f).coerceAtLeast(0.05f)
+                    val nWeight = (aiReviewSummary.neutralPercent.toFloat() / 100f).coerceAtLeast(0.05f)
+                    val cWeight = (aiReviewSummary.criticalPercent.toFloat() / 100f).coerceAtLeast(0.05f)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
+                            .weight(pWeight)
+                            .fillMaxHeight()
+                            .background(Color(0xFF1A8068))
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(nWeight)
+                            .fillMaxHeight()
+                            .background(Color(0xFFD6DDF5))
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(cWeight)
+                            .fillMaxHeight()
+                            .background(Color(0xFFE53935))
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Sentiment Labels
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${aiReviewSummary.positivePercent}% positive",
+                        fontSize = 11.sp,
+                        color = Color(0xFF1A8068),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${aiReviewSummary.neutralPercent}% neutral",
+                        fontSize = 11.sp,
+                        color = Color(0xFF7A8398),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${aiReviewSummary.criticalPercent}% critical",
+                        fontSize = 11.sp,
+                        color = Color(0xFFE53935),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Common Praise & Complaints Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Praise Card
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFECEFF8))
                     ) {
-                        Text(
-                            text = "Top Loved Features",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A8068)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        aiReviewSummary.topLovedFeatures.forEach { feat ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
                             Text(
-                                text = "• $feat",
-                                fontSize = 11.sp,
-                                color = Color(0xFF1E2135),
-                                lineHeight = 16.sp
+                                text = "Top Loved Features",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1A8068)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            aiReviewSummary.topLovedFeatures.forEach { feat ->
+                                Text(
+                                    text = "• $feat",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF1E2135),
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                        }
+                    }
+
+                    // Complaints Card
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            Text(
+                                text = "Reported Drawbacks",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB76E00)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            aiReviewSummary.commonComplaints.forEach { draw ->
+                                Text(
+                                    text = "• $draw",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF1E2135),
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
                         }
                     }
                 }
 
-                // Complaints Card
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Buyer Verdict Takeaway Card
                 Card(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFECEFF8))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7E6)),
+                    border = BorderStroke(1.dp, Color(0xFFFFE8B8))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp)
+                            .padding(16.dp)
                     ) {
                         Text(
-                            text = "Reported Drawbacks",
+                            text = "SmartCart AI Buying Consensus",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFB76E00)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        aiReviewSummary.commonComplaints.forEach { draw ->
-                            Text(
-                                text = "• $draw",
-                                fontSize = 11.sp,
-                                color = Color(0xFF1E2135),
-                                lineHeight = 16.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = aiReviewSummary.recommendationVerdict,
+                            fontSize = 11.sp,
+                            color = Color(0xFF8A5300),
+                            lineHeight = 16.sp
+                        )
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Buyer Verdict Takeaway Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7E6)),
-                border = BorderStroke(1.dp, Color(0xFFFFE8B8))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "SmartCart AI Buying Consensus",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB76E00)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = aiReviewSummary.recommendationVerdict,
-                        fontSize = 11.sp,
-                        color = Color(0xFF8A5300),
-                        lineHeight = 16.sp
-                    )
                 }
             }
 

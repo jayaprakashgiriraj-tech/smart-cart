@@ -26,11 +26,16 @@ import androidx.compose.ui.unit.sp
 import com.simats.smartcart.ai.SmartCartAiEngine
 import com.simats.smartcart.data.ProductCatalog
 import com.simats.smartcart.data.WishlistRepository
+import com.simats.smartcart.network.AiNetworkClient
+import com.simats.smartcart.network.AiWhyThisFitsResult
 import com.simats.smartcart.ui.components.ProductThumbnail
+import kotlinx.coroutines.isActive
 
 @Composable
 fun WhyThisFitsScreen(
     productName: String = "JBL Tune 510BT",
+    budget: Int? = null,
+    preferences: String? = null,
     onBackClick: () -> Unit = {},
     onWishlistClick: () -> Unit = {},
     onCompareClick: (String, String) -> Unit = { _, _ -> },
@@ -39,10 +44,33 @@ fun WhyThisFitsScreen(
     var showCompareSheet by remember { mutableStateOf(false) }
 
     val product = remember(productName) {
-        ProductCatalog.getProductByName(productName) ?: ProductCatalog.products.first()
+        ProductCatalog.findProductByIdOrName(productName) ?: ProductCatalog.products.first()
     }
-    val aiAnalysis = remember(product) {
+    val localAnalysis = remember(product) {
         SmartCartAiEngine.analyzeProduct(product)
+    }
+    var backendAdvice by remember(product.id) { mutableStateOf<AiWhyThisFitsResult?>(null) }
+    var isLoadingAdvice by remember(product.id) { mutableStateOf(true) }
+
+    LaunchedEffect(product.id, budget, preferences) {
+        isLoadingAdvice = true
+        val res = AiNetworkClient.whyThisFits(product.id, budget = budget, preferences = preferences)
+        if (isActive) {
+            backendAdvice = res
+            isLoadingAdvice = false
+        }
+    }
+
+    val aiAnalysis = remember(localAnalysis, backendAdvice) {
+        val ba = backendAdvice
+        if (ba != null) {
+            localAnalysis.copy(
+                pros = ba.pros.ifEmpty { localAnalysis.pros },
+                cons = ba.cons.ifEmpty { localAnalysis.cons }
+            )
+        } else {
+            localAnalysis
+        }
     }
     val isWishlisted = WishlistRepository.isWishlisted(product.name)
 
@@ -136,7 +164,12 @@ fun WhyThisFitsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Illustrative data - not live retailer or review data",
+                    text = when {
+                        isLoadingAdvice -> "Analyzing catalog attributes..."
+                        backendAdvice?.aiSource == "gemini" -> "Gemini AI explanation grounded in catalog specs"
+                        backendAdvice != null -> "Catalog rule-based fit analysis (fallback)"
+                        else -> "Offline local analysis - not live retailer data"
+                    },
                     fontSize = 11.sp,
                     color = Color(0xFF5050F0),
                     fontWeight = FontWeight.Medium
@@ -158,7 +191,7 @@ fun WhyThisFitsScreen(
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = "Why this product is right for you",
+                        text = backendAdvice?.headline?.ifBlank { null } ?: "Why this product is right for you",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF1E2135)
@@ -166,11 +199,19 @@ fun WhyThisFitsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    WhyReasonItem(text = "AI Verdict: ${aiAnalysis.verdict} (${aiAnalysis.overallScore}/10)")
-                    Spacer(modifier = Modifier.height(10.dp))
-                    WhyReasonItem(text = "Target Buyer: ${aiAnalysis.targetAudience}")
-                    Spacer(modifier = Modifier.height(10.dp))
-                    WhyReasonItem(text = "Highlight: ${aiAnalysis.summary}")
+                    if (backendAdvice != null) {
+                        WhyReasonItem(text = backendAdvice!!.budgetFit.ifBlank { "Budget: ${product.price}" })
+                        Spacer(modifier = Modifier.height(10.dp))
+                        WhyReasonItem(text = backendAdvice!!.useCaseFit.ifBlank { "Target Buyer: ${aiAnalysis.targetAudience}" })
+                        Spacer(modifier = Modifier.height(10.dp))
+                        WhyReasonItem(text = backendAdvice!!.routineFit.ifBlank { "Highlight: ${aiAnalysis.summary}" })
+                    } else {
+                        WhyReasonItem(text = "AI Verdict: ${aiAnalysis.verdict} (${aiAnalysis.overallScore}/10)")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        WhyReasonItem(text = "Target Buyer: ${aiAnalysis.targetAudience}")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        WhyReasonItem(text = "Highlight: ${aiAnalysis.summary}")
+                    }
                 }
             }
 

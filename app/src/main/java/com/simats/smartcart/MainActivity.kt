@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.simats.smartcart.data.CommunityPriceSubmissionRepository
+import com.simats.smartcart.ui.screens.AiChatScreen
 import com.simats.smartcart.ui.screens.AiReviewAnalyzerScreen
 import com.simats.smartcart.ui.screens.CommunityPriceSubmissionSheet
 import com.simats.smartcart.ui.screens.DiscoverScreen
@@ -163,6 +164,19 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSeeAllClick = { query, category, maxBudget ->
                                     navController.navigate("search_results?query=${Uri.encode(query)}&category=${Uri.encode(category)}&maxBudget=$maxBudget")
+                                },
+                                onAiChatClick = {
+                                    navController.navigate("ai_chat")
+                                }
+                            )
+                        }
+                        composable("ai_chat") {
+                            AiChatScreen(
+                                onBackClick = {
+                                    navController.popBackStack()
+                                },
+                                onProductClick = { productIdOrName ->
+                                    navController.navigate("product_detail/${Uri.encode(productIdOrName)}")
                                 }
                             )
                         }
