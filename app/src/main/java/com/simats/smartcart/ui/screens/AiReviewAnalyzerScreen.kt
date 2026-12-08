@@ -238,8 +238,31 @@ fun AiReviewAnalyzerScreen(
                                 lineHeight = 17.sp,
                                 modifier = Modifier.weight(1f)
                             )
+                        } else if (backendReview != null && reviewsAvailable) {
+                            val stars = backendReview!!.starBreakdown
+                            if (stars.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    stars.forEach { item ->
+                                        StarBreakdownRow(
+                                            starLabel = item.star.toString(),
+                                            count = item.count.toString(),
+                                            progress = item.progress
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Exact star breakdown unavailable.",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF7A8398),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         } else {
-                            // Star Breakdown Bars Column
+                            // Offline fallback Star Breakdown Bars Column
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)

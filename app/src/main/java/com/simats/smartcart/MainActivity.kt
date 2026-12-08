@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.simats.smartcart.data.SecureTokenStorage.init(applicationContext)
+        com.simats.smartcart.data.UserPreferencesRepository.init(applicationContext)
         handleIncomingSendIntent(intent)
         enableEdgeToEdge()
         setContent {
@@ -330,6 +331,8 @@ class MainActivity : ComponentActivity() {
                             val productName = backStackEntry.arguments?.getString("productName") ?: "Samsung Galaxy S23"
                             WhyThisFitsScreen(
                                 productName = productName,
+                                budget = com.simats.smartcart.data.UserPreferencesRepository.getSavedBudgetOrNull(),
+                                preferences = com.simats.smartcart.data.UserPreferencesRepository.getSavedPreferencesSummaryOrNull(),
                                 onBackClick = {
                                     navController.popBackStack()
                                 },
@@ -344,6 +347,8 @@ class MainActivity : ComponentActivity() {
                         composable("why_this_fits") {
                             WhyThisFitsScreen(
                                 productName = "Samsung Galaxy S23",
+                                budget = com.simats.smartcart.data.UserPreferencesRepository.getSavedBudgetOrNull(),
+                                preferences = com.simats.smartcart.data.UserPreferencesRepository.getSavedPreferencesSummaryOrNull(),
                                 onBackClick = {
                                     navController.popBackStack()
                                 },

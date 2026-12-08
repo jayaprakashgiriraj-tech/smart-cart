@@ -32,6 +32,12 @@ data class AiBackendSearchResponse(
     val products: List<Product>
 )
 
+data class AiStarBreakdownItem(
+    val star: Int,
+    val count: Int,
+    val progress: Float
+)
+
 data class AiReviewAnalysisResult(
     val success: Boolean,
     val reviewsAvailable: Boolean,
@@ -44,7 +50,8 @@ data class AiReviewAnalysisResult(
     val aiSummary: String,
     val pros: List<String>,
     val cons: List<String>,
-    val verdict: String
+    val verdict: String,
+    val starBreakdown: List<AiStarBreakdownItem> = emptyList()
 )
 
 data class AiWhyThisFitsResult(
@@ -284,9 +291,31 @@ object AiNetworkClient {
             if (!ok) return null
             val datasetInfo = json.optJSONObject("dataset_info")
             val sentiment = json.optJSONObject("sentiment_analysis")
+            val reviewsAvailable = json.optBoolean("reviews_available", false)
+
+            val parsedStars = if (reviewsAvailable) {
+                val rb = json.optJSONObject("rating_breakdown")
+                val arr = rb?.optJSONArray("star_breakdown")
+                if (arr != null) {
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            if (obj.isNull("star") || obj.isNull("count")) continue
+                            val starNum = obj.optString("star", "").trim().toIntOrNull() ?: continue
+                            if (starNum !in 1..5) continue
+                            val rawCount = obj.optInt("count", -1)
+                            if (rawCount < 0) continue
+                            val rawProg = obj.optDouble("progress", -1.0)
+                            val prog = if (rawProg >= 0.0 && !rawProg.isNaN()) rawProg.toFloat().coerceIn(0f, 1f) else 0f
+                            add(AiStarBreakdownItem(star = starNum, count = rawCount, progress = prog))
+                        }
+                    }.sortedByDescending { it.star }
+                } else emptyList()
+            } else emptyList()
+
             AiReviewAnalysisResult(
                 success = true,
-                reviewsAvailable = json.optBoolean("reviews_available", false),
+                reviewsAvailable = reviewsAvailable,
                 aiSource = json.optString("ai_source", "fallback"),
                 datasetLabel = datasetInfo?.optString("dataset_label", "STORED REVIEW DATASET") ?: "STORED REVIEW DATASET",
                 sampleReviewsCount = datasetInfo?.optInt("sample_reviews_count", 0) ?: 0,
@@ -296,7 +325,8 @@ object AiNetworkClient {
                 aiSummary = json.optString("ai_summary", ""),
                 pros = json.optStringList("pros"),
                 cons = json.optStringList("cons"),
-                verdict = json.optString("recommendation_verdict", "")
+                verdict = json.optString("recommendation_verdict", ""),
+                starBreakdown = parsedStars
             )
         } catch (_: Exception) {
             null

@@ -257,6 +257,83 @@ class AiNetworkClientUnitTest {
     }
 
     @Test
+    fun parseReviewAnalysisJson_parsesExactFiveStarCountsAndZeroCounts() {
+        val json = FakeJSONObject(
+            mapOf(
+                "status" to "success",
+                "success" to true,
+                "reviews_available" to true,
+                "ai_source" to "gemini",
+                "dataset_info" to FakeJSONObject(mapOf("dataset_label" to "STORED REVIEW DATASET", "sample_reviews_count" to 100)),
+                "rating_breakdown" to FakeJSONObject(
+                    mapOf(
+                        "overall_rating" to "4.4",
+                        "star_breakdown" to FakeJSONArray(
+                            listOf(
+                                FakeJSONObject(mapOf("star" to "5", "count" to 60, "progress" to 0.6)),
+                                FakeJSONObject(mapOf("star" to "4", "count" to 25, "progress" to 0.25)),
+                                FakeJSONObject(mapOf("star" to "3", "count" to 15, "progress" to 0.15)),
+                                FakeJSONObject(mapOf("star" to "2", "count" to 0, "progress" to 0.0)),
+                                FakeJSONObject(mapOf("star" to "1", "count" to 0, "progress" to 0.0))
+                            )
+                        )
+                    )
+                ),
+                "sentiment_analysis" to FakeJSONObject(mapOf("positive_percentage" to 85, "neutral_percentage" to 15, "negative_percentage" to 0)),
+                "ai_summary" to "Stored review summary",
+                "pros" to FakeJSONArray(listOf("40h battery")),
+                "cons" to FakeJSONArray(listOf("No ANC"))
+            )
+        )
+
+        val res = AiNetworkClient.parseReviewAnalysisJsonObject(json)!!
+        assertTrue(res.reviewsAvailable)
+        assertEquals(5, res.starBreakdown.size)
+        assertEquals(60, res.starBreakdown[0].count)
+        assertEquals(0, res.starBreakdown[3].count)
+        assertEquals(0, res.starBreakdown[4].count)
+        assertEquals(85, res.positivePercent)
+        assertEquals(15, res.neutralPercent)
+        assertEquals(0, res.criticalPercent)
+    }
+
+    @Test
+    fun parseReviewAnalysisJson_handlesMissingNullAndNegativeStarBreakdownSafely() {
+        val missingStars = FakeJSONObject(
+            mapOf(
+                "status" to "success",
+                "success" to true,
+                "reviews_available" to true,
+                "sentiment_analysis" to FakeJSONObject(mapOf("positive_percentage" to 80, "neutral_percentage" to 10, "negative_percentage" to 10))
+            )
+        )
+        val resMissing = AiNetworkClient.parseReviewAnalysisJsonObject(missingStars)!!
+        assertTrue(resMissing.starBreakdown.isEmpty())
+        assertEquals(80, resMissing.positivePercent)
+
+        val badStars = FakeJSONObject(
+            mapOf(
+                "status" to "success",
+                "success" to true,
+                "reviews_available" to true,
+                "rating_breakdown" to FakeJSONObject(
+                    mapOf(
+                        "star_breakdown" to FakeJSONArray(
+                            listOf(
+                                FakeJSONObject(mapOf("star" to "5", "count" to -5, "progress" to 0.5)),
+                                FakeJSONObject(mapOf("star" to null, "count" to 10, "progress" to 0.1)),
+                                FakeJSONObject(mapOf("star" to "4", "count" to null, "progress" to 0.2))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        val resBad = AiNetworkClient.parseReviewAnalysisJsonObject(badStars)!!
+        assertTrue(resBad.starBreakdown.isEmpty())
+    }
+
+    @Test
     fun malformedJson_returnsNullSafely() {
         assertNull(AiNetworkClient.parseSearchResponseJson("{bad"))
         assertNull(AiNetworkClient.parseChatJson("not json"))

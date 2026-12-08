@@ -22,23 +22,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.data.UserPreferencesRepository
 
 @Composable
 fun PreferencesScreen(
     onBackClick: () -> Unit = {},
     onSavePreferencesClick: () -> Unit = {}
 ) {
-    var audioSelected by remember { mutableStateOf(true) }
-    var mobilesSelected by remember { mutableStateOf(true) }
-    var laptopsSelected by remember { mutableStateOf(true) }
-    var fashionSelected by remember { mutableStateOf(false) }
-    var homeAppliancesSelected by remember { mutableStateOf(false) }
+    val saved = remember { UserPreferencesRepository.getPreferences() }
+    val initialCats = if (saved.hasSavedPreferences) saved.selectedCategories else setOf("Audio", "Mobiles", "Laptops")
 
-    var audioBudget by remember { mutableFloatStateOf(3000f) }
+    var audioSelected by remember { mutableStateOf("Audio" in initialCats) }
+    var mobilesSelected by remember { mutableStateOf("Mobiles" in initialCats) }
+    var laptopsSelected by remember { mutableStateOf("Laptops" in initialCats) }
+    var fashionSelected by remember { mutableStateOf("Fashion" in initialCats) }
+    var homeAppliancesSelected by remember { mutableStateOf("Home Appliances" in initialCats) }
 
-    var priceDropAlerts by remember { mutableStateOf(true) }
-    var newRecommendations by remember { mutableStateOf(false) }
-    var useShoppingHistory by remember { mutableStateOf(true) }
+    var audioBudget by remember { mutableFloatStateOf((saved.maxBudget ?: 3000).coerceIn(500, 5000).toFloat()) }
+
+    var priceDropAlerts by remember { mutableStateOf(saved.priceDropAlerts) }
+    var newRecommendations by remember { mutableStateOf(saved.newRecommendations) }
+    var useShoppingHistory by remember { mutableStateOf(saved.useShoppingHistory) }
 
     var isSavedToastShown by remember { mutableStateOf(false) }
 
@@ -56,7 +60,23 @@ fun PreferencesScreen(
                 ) {
                     Button(
                         onClick = {
-                            isSavedToastShown = true
+                            val selected = buildSet {
+                                if (audioSelected) add("Audio")
+                                if (mobilesSelected) add("Mobiles")
+                                if (laptopsSelected) add("Laptops")
+                                if (fashionSelected) add("Fashion")
+                                if (homeAppliancesSelected) add("Home Appliances")
+                            }
+                            val ok = UserPreferencesRepository.savePreferences(
+                                selectedCategories = selected,
+                                maxBudget = audioBudget.toInt(),
+                                priceDropAlerts = priceDropAlerts,
+                                newRecommendations = newRecommendations,
+                                useShoppingHistory = useShoppingHistory
+                            )
+                            if (ok) {
+                                isSavedToastShown = true
+                            }
                             onSavePreferencesClick()
                         },
                         modifier = Modifier
