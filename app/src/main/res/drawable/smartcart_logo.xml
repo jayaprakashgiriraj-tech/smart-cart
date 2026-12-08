@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Official SmartCart AI Rounded Square (#5050F0) -->
+    <path
+        android:fillColor="#5050F0"
+        android:pathData="M28,0h44c15.464,0 28,12.536 28,28v44c0,15.464 -12.536,28 -28,28h-44c-15.464,0 -28,-12.536 -28,-28v-44c0,-15.464 12.536,-28 28,-28z" />
+    <!-- Crisp White Shopping Cart -->
+    <group
+        android:translateX="24"
+        android:translateY="27"
+        android:scaleX="2.0833"
+        android:scaleY="2.0833">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM7.17,14.75l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49A1,1 0,0 0,20 4H5.21l-0.94,-2H1v2h2l3.6,7.59 -1.35,2.44C4.52,15.37 5.48,17 7,17h12v-2H7.42c-0.14,0 -0.25,-0.11 -0.25,-0.25z" />
+    </group>
+    <!-- Emerald Green AI Badge (#26D380) -->
+    <path
+        android:fillColor="#26D380"
+        android:pathData="M66,16h12c3.314,0 6,2.686 6,6v12c0,3.314 -2.686,6 -6,6h-12c-3.314,0 -6,-2.686 -6,-6v-12c0,-3.314 2.686,-6 6,-6z" />
+    <!-- White 4-dot Sparkle -->
+    <path android:fillColor="#FFFFFF" android:pathData="M70.5,21.5h3v3h-3z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M65.5,26.5h3v3h-3z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M75.5,26.5h3v3h-3z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M70.5,31.5h3v3h-3z" />
+</vector>

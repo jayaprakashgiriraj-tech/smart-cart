@@ -18,6 +18,10 @@ object SecureTokenStorage {
     private const val KEY_ENCRYPTED_TOKEN = "encrypted_auth_token"
     private const val KEY_TOKEN_EXPIRES_AT = "token_expires_at"
     private const val KEY_STORED_USER_ID = "stored_user_id"
+    private const val KEY_STORED_USER_NAME = "stored_user_name"
+    private const val KEY_STORED_USER_EMAIL = "stored_user_email"
+    private const val KEY_STORED_USER_PHOTO = "stored_user_photo"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_LENGTH = 128
 
@@ -32,6 +36,18 @@ object SecureTokenStorage {
 
     @Volatile
     private var inMemoryUserId: Int? = null
+
+    @Volatile
+    private var inMemoryUserName: String? = null
+
+    @Volatile
+    private var inMemoryUserEmail: String? = null
+
+    @Volatile
+    private var inMemoryUserPhoto: String? = null
+
+    @Volatile
+    private var inMemoryOnboardingCompleted: Boolean = false
 
     fun init(context: Context) {
         if (prefs == null) {
@@ -135,8 +151,71 @@ object SecureTokenStorage {
                     if (uid > 0) inMemoryUserId = uid
                 }
             }
+            inMemoryUserName = p.getString(KEY_STORED_USER_NAME, null)
+            inMemoryUserEmail = p.getString(KEY_STORED_USER_EMAIL, null)
+            inMemoryUserPhoto = p.getString(KEY_STORED_USER_PHOTO, null)
+            inMemoryOnboardingCompleted = p.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         } catch (_: Throwable) {
-            // Fallback gracefully
+            // Fall back to memory
+        }
+    }
+
+    @Synchronized
+    fun saveSessionUser(user: UserAccount) {
+        inMemoryUserId = user.id
+        inMemoryUserName = user.name
+        inMemoryUserEmail = user.email
+        inMemoryUserPhoto = user.profilePhoto
+        val p = prefs ?: return
+        try {
+            p.edit().apply {
+                putInt(KEY_STORED_USER_ID, user.id)
+                putString(KEY_STORED_USER_NAME, user.name)
+                putString(KEY_STORED_USER_EMAIL, user.email)
+                if (user.profilePhoto != null) {
+                    putString(KEY_STORED_USER_PHOTO, user.profilePhoto)
+                } else {
+                    remove(KEY_STORED_USER_PHOTO)
+                }
+                apply()
+            }
+        } catch (_: Throwable) {
+            // Keep in-memory metadata
+        }
+    }
+
+    @Synchronized
+    fun getStoredUser(): UserAccount? {
+        val id = getStoredUserId() ?: 0
+        val email = inMemoryUserEmail ?: prefs?.getString(KEY_STORED_USER_EMAIL, null) ?: return null
+        val name = inMemoryUserName ?: prefs?.getString(KEY_STORED_USER_NAME, null) ?: email.substringBefore('@')
+        val photo = inMemoryUserPhoto ?: prefs?.getString(KEY_STORED_USER_PHOTO, null)
+        return UserAccount(id = id, name = name, email = email, profilePhoto = photo)
+    }
+
+    @Synchronized
+    fun setOnboardingCompleted(completed: Boolean = true) {
+        inMemoryOnboardingCompleted = completed
+        try {
+            prefs?.edit()?.putBoolean(KEY_ONBOARDING_COMPLETED, completed)?.apply()
+        } catch (_: Throwable) {
+            // No-op
+        }
+    }
+
+    fun isOnboardingCompleted(): Boolean {
+        return inMemoryOnboardingCompleted || (prefs?.getBoolean(KEY_ONBOARDING_COMPLETED, false) == true)
+    }
+
+    fun isTokenExpiredLocally(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val raw = getExpiresAt()?.trim().orEmpty()
+        if (raw.isEmpty()) return false
+        return try {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+            val parsed = fmt.parse(raw) ?: return false
+            parsed.time <= nowMillis
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -156,11 +235,17 @@ object SecureTokenStorage {
         inMemoryToken = null
         inMemoryExpiresAt = null
         inMemoryUserId = null
+        inMemoryUserName = null
+        inMemoryUserEmail = null
+        inMemoryUserPhoto = null
         try {
             prefs?.edit()?.apply {
                 remove(KEY_ENCRYPTED_TOKEN)
                 remove(KEY_TOKEN_EXPIRES_AT)
                 remove(KEY_STORED_USER_ID)
+                remove(KEY_STORED_USER_NAME)
+                remove(KEY_STORED_USER_EMAIL)
+                remove(KEY_STORED_USER_PHOTO)
                 apply()
             }
         } catch (_: Throwable) {
@@ -169,6 +254,6 @@ object SecureTokenStorage {
     }
 
     fun hasValidToken(): Boolean {
-        return !getToken().isNullOrBlank()
+        return !getToken().isNullOrBlank() && !isTokenExpiredLocally()
     }
 }

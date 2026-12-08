@@ -264,6 +264,11 @@ object AuthNetworkClient {
 
             if (isSuccess && token != null) {
                 com.simats.smartcart.data.SecureTokenStorage.saveToken(token, expiresAt, user?.id)
+                if (user != null) {
+                    com.simats.smartcart.data.SecureTokenStorage.saveSessionUser(user)
+                    com.simats.smartcart.data.UserAccountRepository.currentUser = user
+                }
+                com.simats.smartcart.data.SecureTokenStorage.setOnboardingCompleted(true)
             }
 
             AuthResponse(
@@ -279,6 +284,88 @@ object AuthNetworkClient {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    enum class SessionRestoreResult {
+        VALID,
+        EXPIRED_OR_INVALID,
+        NETWORK_UNAVAILABLE,
+        NO_SESSION
+    }
+
+    /**
+     * Validates a persisted bearer token against the backend (`price_tracking/list_alerts.php`).
+     * Clears credentials ONLY when the token is expired locally or rejected with HTTP 401.
+     * Preserves credentials on temporary network/server unavailability.
+     */
+    suspend fun restoreSession(
+        tokenValidator: ((token: String) -> Int?)? = null
+    ): SessionRestoreResult = withContext(Dispatchers.IO) {
+        val token = com.simats.smartcart.data.SecureTokenStorage.getToken()
+        if (token.isNullOrBlank()) {
+            return@withContext SessionRestoreResult.NO_SESSION
+        }
+
+        if (com.simats.smartcart.data.SecureTokenStorage.isTokenExpiredLocally()) {
+            com.simats.smartcart.data.SecureTokenStorage.clearToken()
+            com.simats.smartcart.data.UserAccountRepository.currentUser = null
+            return@withContext SessionRestoreResult.EXPIRED_OR_INVALID
+        }
+
+        com.simats.smartcart.data.UserAccountRepository.restoreFromStorage()
+
+        val statusCode = if (tokenValidator != null) {
+            tokenValidator(token)
+        } else {
+            probeTokenOnBackend(token)
+        }
+
+        return@withContext when (statusCode) {
+            in 200..299 -> SessionRestoreResult.VALID
+            401 -> {
+                com.simats.smartcart.data.SecureTokenStorage.clearToken()
+                com.simats.smartcart.data.UserAccountRepository.currentUser = null
+                SessionRestoreResult.EXPIRED_OR_INVALID
+            }
+            else -> SessionRestoreResult.NETWORK_UNAVAILABLE
+        }
+    }
+
+    private fun probeTokenOnBackend(token: String): Int? {
+        val preferred = customBaseUrl?.trimEnd('/') ?: detectedBaseUrl?.trimEnd('/')
+        val candidates = buildList {
+            if (preferred != null) add(preferred)
+            for (c in CANDIDATE_URLS) {
+                val clean = c.trimEnd('/')
+                if (clean != preferred) add(clean)
+            }
+        }
+        for (baseUrl in candidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$baseUrl/price_tracking/list_alerts.php")
+                conn = url.openConnection() as HttpURLConnection
+                if (url.host.contains("ngrok", ignoreCase = true)) {
+                    conn.setRequestProperty("ngrok-skip-browser-warning", "true")
+                }
+                conn.requestMethod = "GET"
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.connectTimeout = 2500
+                conn.readTimeout = 3500
+
+                val code = conn.responseCode
+                if (code in 200..299 || code == 401) {
+                    detectedBaseUrl = baseUrl
+                    return code
+                }
+            } catch (_: Exception) {
+                // Try next host candidate
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return null
     }
 
     suspend fun logoutUser(): AuthResponse {

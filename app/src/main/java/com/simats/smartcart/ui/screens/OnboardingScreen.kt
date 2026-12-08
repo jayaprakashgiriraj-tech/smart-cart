@@ -1,6 +1,7 @@
 package com.simats.smartcart.ui.screens
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,11 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.R
 import kotlinx.coroutines.launch
 
 data class OnboardingPageData(
@@ -78,11 +82,11 @@ fun OnboardingScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.ShoppingCart,
+                Image(
+                    painter = painterResource(id = R.drawable.smartcart_logo),
                     contentDescription = "Logo",
-                    tint = Color(0xFF5050F0),
-                    modifier = Modifier.size(24.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(

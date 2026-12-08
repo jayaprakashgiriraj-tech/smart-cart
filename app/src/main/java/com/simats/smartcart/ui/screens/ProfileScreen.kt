@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simats.smartcart.data.UserAccountRepository
 import com.simats.smartcart.data.SavedComparisonRepository
+import com.simats.smartcart.network.AuthNetworkClient
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -38,8 +41,11 @@ fun ProfileScreen(
     onSavedComparisonsClick: () -> Unit = {},
     onEditPreferencesClick: () -> Unit = {},
     onPrivacyAndDataClick: () -> Unit = {},
-    onEditProfileClick: () -> Unit = {}
+    onEditProfileClick: () -> Unit = {},
+    onLogoutClick: () -> Unit = {}
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var isLoggingOut by remember { mutableStateOf(false) }
     var selectedCategoryTab by remember { mutableIntStateOf(0) } // 0: Audio, 1: Mobiles, 2: Laptops
     var selectedBottomTab by remember { mutableIntStateOf(4) } // 4 is Profile tab
 
@@ -387,6 +393,43 @@ fun ProfileScreen(
                         onClick = { onEditProfileClick() }
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedButton(
+                onClick = {
+                    if (!isLoggingOut) {
+                        isLoggingOut = true
+                        coroutineScope.launch {
+                            AuthNetworkClient.logoutUser()
+                            isLoggingOut = false
+                            onLogoutClick()
+                        }
+                    }
+                },
+                enabled = !isLoggingOut,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFFF3C6C6)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFFD32F2F)
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Logout,
+                    contentDescription = "Log out",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isLoggingOut) "Logging out..." else "Log out",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))

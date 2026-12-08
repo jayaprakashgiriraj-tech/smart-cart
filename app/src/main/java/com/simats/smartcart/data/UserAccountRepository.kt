@@ -14,7 +14,16 @@ object UserAccountRepository {
         UserAccount(11, "Demo User", "you@example.com", null, "password123")
     )
 
-    var currentUser: UserAccount? = UserAccount(10, "Jayaprakash G", "jayaprakashgiriraj@gmail.com", null, "password123")
+    var currentUser: UserAccount? = null
+
+    fun restoreFromStorage(): Boolean {
+        if (!SecureTokenStorage.hasValidToken()) return false
+        val restored = SecureTokenStorage.getStoredUser()
+        if (restored != null) {
+            currentUser = restored
+        }
+        return true
+    }
 
     fun isLoggedIn(): Boolean {
         return currentUser != null && SecureTokenStorage.hasValidToken()

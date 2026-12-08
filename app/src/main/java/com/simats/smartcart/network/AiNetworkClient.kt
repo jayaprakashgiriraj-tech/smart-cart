@@ -23,13 +23,35 @@ data class AiParsedFilters(
     val summary: String? = null
 )
 
+data class AiStoredPlatformPrice(
+    val available: Boolean,
+    val priceFormatted: String,
+    val isStale: Boolean,
+    val dataSource: String,
+    val productUrl: String? = null,
+    val lastSyncedAt: String? = null,
+    val inStock: Boolean = true
+)
+
+data class AiProductStorePrices(
+    val amazon: AiStoredPlatformPrice? = null,
+    val flipkart: AiStoredPlatformPrice? = null
+)
+
 data class AiBackendSearchResponse(
     val success: Boolean,
     val aiSource: String,
     val fallbackReason: String?,
     val cached: Boolean,
     val parsedFilters: AiParsedFilters?,
-    val products: List<Product>
+    val products: List<Product>,
+    val page: Int = 1,
+    val pageSize: Int = 25,
+    val totalCount: Int = products.size,
+    val totalPages: Int = if (products.isEmpty()) 0 else 1,
+    val hasMore: Boolean = false,
+    val nextPage: Int? = null,
+    val storePricesByProductId: Map<String, AiProductStorePrices> = emptyMap()
 )
 
 data class AiStarBreakdownItem(
@@ -64,13 +86,6 @@ data class AiWhyThisFitsResult(
     val verdict: String,
     val pros: List<String>,
     val cons: List<String>
-)
-
-data class AiStoredPlatformPrice(
-    val available: Boolean,
-    val priceFormatted: String,
-    val isStale: Boolean,
-    val dataSource: String
 )
 
 data class AiCompareResult(
@@ -125,12 +140,15 @@ object AiNetworkClient {
         query: String,
         category: String? = null,
         maxPrice: Int? = null,
-        sortBy: String = "match"
+        sortBy: String = "match",
+        page: Int = 1,
+        pageSize: Int = 25,
+        reuseFilters: AiParsedFilters? = null
     ): AiBackendSearchResponse? = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         val hasCategory = !category.isNullOrBlank() && !category.equals("All", ignoreCase = true)
         val hasBudget = maxPrice != null && maxPrice > 0
-        if (cleanQuery.isBlank() && !hasCategory && !hasBudget) {
+        if (cleanQuery.isBlank() && reuseFilters == null && !hasCategory && !hasBudget) {
             return@withContext null
         }
 
@@ -139,6 +157,19 @@ object AiNetworkClient {
             if (hasCategory) put("category", category)
             if (hasBudget) put("max_price", maxPrice)
             put("sort_by", sortBy)
+            put("page", page.coerceAtLeast(1))
+            put("page_size", pageSize.coerceIn(1, 100))
+            if (reuseFilters != null) {
+                put("filters", JSONObject().apply {
+                    if (!reuseFilters.category.isNullOrBlank()) put("category", reuseFilters.category)
+                    if (!reuseFilters.brand.isNullOrBlank()) put("brand", reuseFilters.brand)
+                    if (reuseFilters.minPrice != null && reuseFilters.minPrice > 0) put("min_price", reuseFilters.minPrice)
+                    if (reuseFilters.maxPrice != null && reuseFilters.maxPrice > 0) put("max_price", reuseFilters.maxPrice)
+                    put("keywords", JSONArray(reuseFilters.keywords))
+                    put("preferences", JSONArray(reuseFilters.preferences))
+                    if (!reuseFilters.summary.isNullOrBlank()) put("summary", reuseFilters.summary)
+                })
+            }
         }
 
         val candidates = (listOf(AuthNetworkClient.getActiveUrl()) + AuthNetworkClient.CANDIDATE_URLS).distinct()
@@ -217,13 +248,42 @@ object AiNetworkClient {
             } else null
 
             val products = mutableListOf<Product>()
+            val storePricesMap = mutableMapOf<String, AiProductStorePrices>()
             json.optJSONArray("products")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val mapped = ProductCatalog.fromBackendJson(obj) ?: continue
                     products.add(mapped)
+
+                    val spObj = obj.optJSONObject("store_prices")
+                    if (spObj != null) {
+                        val parseStore: (String) -> AiStoredPlatformPrice? = { key ->
+                            spObj.optJSONObject(key)?.let { s ->
+                                AiStoredPlatformPrice(
+                                    available = s.optBoolean("available", false),
+                                    priceFormatted = s.optString("price_formatted", "Unavailable"),
+                                    isStale = s.optBoolean("is_stale", false),
+                                    dataSource = s.optString("data_source", "unavailable"),
+                                    productUrl = if (s.isNull("product_url")) null else s.optString("product_url", "").ifBlank { null },
+                                    lastSyncedAt = if (s.isNull("last_synced_at")) null else s.optString("last_synced_at", "").ifBlank { null },
+                                    inStock = s.optBoolean("in_stock", true)
+                                )
+                            }
+                        }
+                        storePricesMap[mapped.id] = AiProductStorePrices(
+                            amazon = parseStore("amazon"),
+                            flipkart = parseStore("flipkart")
+                        )
+                    }
                 }
             }
+
+            val parsedPage = json.optInt("page", 1).coerceAtLeast(1)
+            val parsedPageSize = json.optInt("page_size", 25).coerceIn(1, 100)
+            val parsedTotalCount = json.optInt("total_count", products.size).coerceAtLeast(products.size)
+            val parsedTotalPages = json.optInt("total_pages", if (parsedTotalCount == 0) 0 else 1)
+            val parsedHasMore = json.optBoolean("has_more", false)
+            val parsedNextPage = if (json.has("next_page") && !json.isNull("next_page")) json.optInt("next_page") else null
 
             AiBackendSearchResponse(
                 success = true,
@@ -231,7 +291,14 @@ object AiNetworkClient {
                 fallbackReason = if (json.isNull("fallback_reason")) null else json.optString("fallback_reason", "").ifBlank { null },
                 cached = json.optBoolean("cached", false),
                 parsedFilters = parsedFilters,
-                products = products
+                products = products,
+                page = parsedPage,
+                pageSize = parsedPageSize,
+                totalCount = parsedTotalCount,
+                totalPages = parsedTotalPages,
+                hasMore = parsedHasMore,
+                nextPage = parsedNextPage,
+                storePricesByProductId = storePricesMap
             )
         } catch (_: Exception) {
             null

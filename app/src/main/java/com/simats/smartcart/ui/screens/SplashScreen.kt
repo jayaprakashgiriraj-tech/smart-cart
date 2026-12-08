@@ -1,12 +1,9 @@
 package com.simats.smartcart.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,10 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.R
 
 @Composable
 fun SplashScreen(modifier: Modifier = Modifier) {
@@ -113,59 +113,12 @@ fun SplashScreen(modifier: Modifier = Modifier) {
 
 @Composable
 fun LogoBox() {
-    Box(
-        modifier = Modifier
-            .size(100.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF5050F0)), // Bright Blue
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.ShoppingCart,
-            contentDescription = "Shopping Cart",
-            tint = Color.White,
-            modifier = Modifier.size(48.dp)
-        )
-        
-        // Green badge at top right of the cart
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = (-16).dp, y = 16.dp) // Adjust based on visual placement
-                .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFF26D380)), // Green
-            contentAlignment = Alignment.Center
-        ) {
-            // A simple sparkle/cross made of four small white squares
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(modifier = Modifier.size(3.dp).background(Color.Transparent))
-                    Box(modifier = Modifier.size(3.dp).background(Color.White))
-                    Box(modifier = Modifier.size(3.dp).background(Color.Transparent))
-                }
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(modifier = Modifier.size(3.dp).background(Color.White))
-                    Box(modifier = Modifier.size(3.dp).background(Color.Transparent))
-                    Box(modifier = Modifier.size(3.dp).background(Color.White))
-                }
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(modifier = Modifier.size(3.dp).background(Color.Transparent))
-                    Box(modifier = Modifier.size(3.dp).background(Color.White))
-                    Box(modifier = Modifier.size(3.dp).background(Color.Transparent))
-                }
-            }
-        }
-    }
+    Image(
+        painter = painterResource(id = R.drawable.smartcart_logo),
+        contentDescription = "SmartCart Logo",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(100.dp)
+    )
 }
 
 @Preview(showBackground = true)

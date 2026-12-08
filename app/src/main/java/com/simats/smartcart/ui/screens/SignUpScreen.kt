@@ -1,6 +1,7 @@
 package com.simats.smartcart.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,6 +28,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simats.smartcart.R
 import com.simats.smartcart.data.UserAccountRepository
 import com.simats.smartcart.network.AuthNetworkClient
 import kotlinx.coroutines.launch
@@ -209,35 +213,13 @@ fun SignUpScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Top App Icon with Gradient Glow
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFFA59BFF), Color(0xFF6B5BF0))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(contentAlignment = Alignment.TopEnd) {
-                    Icon(
-                        imageVector = Icons.Outlined.ShoppingCart,
-                        contentDescription = "SmartCart Logo",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color(0xFFA5F3FC),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .offset(x = 6.dp, y = (-4).dp)
-                    )
-                }
-            }
+            // Top Official SmartCart AI App Icon
+            Image(
+                painter = painterResource(id = R.drawable.smartcart_logo),
+                contentDescription = "SmartCart Logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(68.dp)
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 

@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.simats.smartcart.data.CommunityPriceSubmissionRepository
+import com.simats.smartcart.data.SecureTokenStorage
+import com.simats.smartcart.network.AuthNetworkClient
 import com.simats.smartcart.ui.screens.AiChatScreen
 import com.simats.smartcart.ui.screens.AiReviewAnalyzerScreen
 import com.simats.smartcart.ui.screens.CommunityPriceSubmissionSheet
@@ -60,22 +63,40 @@ class MainActivity : ComponentActivity() {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     NavHost(
                         navController = navController,
-                        startDestination = "onboarding", // Starting at onboarding for easy preview/testing
+                        startDestination = "splash",
                         modifier = Modifier.padding(innerPadding)
                     ) {
                         composable("splash") {
                             SplashScreen()
+                            LaunchedEffect(Unit) {
+                                val targetRoute = when (AuthNetworkClient.restoreSession()) {
+                                    AuthNetworkClient.SessionRestoreResult.VALID,
+                                    AuthNetworkClient.SessionRestoreResult.NETWORK_UNAVAILABLE -> "home"
+                                    AuthNetworkClient.SessionRestoreResult.EXPIRED_OR_INVALID,
+                                    AuthNetworkClient.SessionRestoreResult.NO_SESSION -> {
+                                        if (SecureTokenStorage.isOnboardingCompleted()) "login" else "onboarding"
+                                    }
+                                }
+                                navController.navigate(targetRoute) {
+                                    popUpTo("splash") { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
                         }
                         composable("onboarding") {
                             OnboardingScreen(
                                 onNextClick = {
+                                    SecureTokenStorage.setOnboardingCompleted(true)
                                     navController.navigate("login") {
                                         popUpTo("onboarding") { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 },
                                 onSkipClick = {
+                                    SecureTokenStorage.setOnboardingCompleted(true)
                                     navController.navigate("login") {
                                         popUpTo("onboarding") { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 }
                             )
@@ -85,6 +106,7 @@ class MainActivity : ComponentActivity() {
                                 onLoginClick = { _, _ ->
                                     navController.navigate("home") {
                                         popUpTo("login") { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 },
                                 onSignUpClick = {
@@ -510,6 +532,12 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onEditProfileClick = {
                                     navController.navigate("edit_profile")
+                                },
+                                onLogoutClick = {
+                                    navController.navigate("login") {
+                                        popUpTo(0) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
                                 }
                             )
                         }
