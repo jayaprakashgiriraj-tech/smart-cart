@@ -177,17 +177,26 @@ fun AmazonFlipkartCompareCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            val isExactMatchComparison = comparison.matchConfidence.equals("EXACT", ignoreCase = true)
+            val amzInStock = amzAvailable && comparison.amazon.inStock
+            val flpInStock = flpAvailable && comparison.flipkart.inStock
+
             val isTie = comparison.comparisonAvailable &&
-                    amzAvailable &&
-                    flpAvailable &&
+                    isExactMatchComparison &&
+                    amzInStock &&
+                    flpInStock &&
                     comparison.cheaperStore.equals("Tie", ignoreCase = true)
 
             val hasExclusiveWinner = comparison.comparisonAvailable &&
-                    amzAvailable &&
-                    flpAvailable &&
+                    isExactMatchComparison &&
+                    amzInStock &&
+                    flpInStock &&
                     !isTie &&
                     (comparison.cheaperStore.equals("Amazon", ignoreCase = true) ||
                      comparison.cheaperStore.equals("Flipkart", ignoreCase = true))
+
+            val isProbableMatch = amzAvailable && flpAvailable &&
+                    comparison.matchConfidence.equals("PROBABLE", ignoreCase = true)
 
             // Comparison Summary Banner
             when {
@@ -272,6 +281,42 @@ fun AmazonFlipkartCompareCard(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
+                isProbableMatch -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFFF8E7),
+                        border = BorderStroke(1.dp, Color(0xFFFFECB3))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = Color(0xFFD97706),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Probable Match — Verify Variant",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB45309)
+                                )
+                                Text(
+                                    text = comparison.matchReason ?: "Some variant specs (RAM, storage, or colour) could not be confirmed across both stores.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF92400E),
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 !amzAvailable && !flpAvailable -> {
                     val infoTitle = when (comparison.status) {
                         "offline" -> "Offline Mode"
@@ -329,10 +374,12 @@ fun AmazonFlipkartCompareCard(
             }
 
             if (hasDatasetOffer && !comparison.datasetUpdatedAt.isNullOrBlank()) {
+                val anyStale = comparison.amazon.isStale || comparison.flipkart.isStale
+                val freshnessLabel = if (anyStale) "Older stored price (not live)" else "Recently synced stored price (not live)"
                 Text(
-                    text = "Scraped Dataset Price · DB updated: ${comparison.datasetUpdatedAt}",
+                    text = "$freshnessLabel · DB updated: ${comparison.datasetUpdatedAt}",
                     fontSize = 10.sp,
-                    color = Color(0xFF7A8398),
+                    color = if (anyStale) Color(0xFFB45309) else Color(0xFF7A8398),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -421,7 +468,7 @@ private fun StoreDetailCard(
              (storeInfo.shortName == "Flipkart" && storeInfo.dataSource == "live_affiliate"))
 
     val isStoreDataset = isStoreAvailable && storeInfo.dataSource == "scraped_dataset"
-    val canOpenRetailer = isStoreAvailable && storeInfo.buyUrl.isNotBlank()
+    val canOpenRetailer = isStoreAvailable && storeInfo.urlValid && storeInfo.buyUrl.isNotBlank()
 
     val cardBg = if (isLowest) Color(0xFFF9FFFC) else if (!isStoreAvailable) Color(0xFFFAFAFC) else Color(0xFFFAFBFF)
     val cardBorder = if (isLowest) Color(0xFF70CFAC) else if (!isStoreAvailable) Color(0xFFE8EBF2) else Color(0xFFE4E8F5)
@@ -472,7 +519,7 @@ private fun StoreDetailCard(
                         }
                     }
 
-                    if (isLowest) {
+                    if (isLowest && storeInfo.inStock) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -484,6 +531,23 @@ private fun StoreDetailCard(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF1A8068),
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else if (isStoreAvailable && !storeInfo.inStock) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFFEE2E2))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "OUT OF STOCK",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB91C1C),
                                 letterSpacing = 0.5.sp,
                                 maxLines = 1,
                                 softWrap = false
@@ -702,6 +766,7 @@ private fun StoreDetailCard(
 
             // Buy Action Button
             val buttonText = when {
+                isStoreAvailable && (!storeInfo.urlValid || storeInfo.buyUrl.isBlank()) -> "Link Unavailable"
                 !canOpenRetailer -> "Price Unavailable"
                 isAmazon && hasApp -> "Open Amazon App"
                 isAmazon -> "Buy on Amazon"

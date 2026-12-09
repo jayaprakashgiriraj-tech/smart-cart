@@ -46,7 +46,14 @@ data class StorePriceInfo(
     val linkType: RetailerLinkType = RetailerLinkType.SEARCH_FALLBACK,
     val priceSource: String? = null,
     val lastDatabaseUpdate: String? = null,
-    val platformItemId: String? = null
+    val platformItemId: String? = null,
+    val inStock: Boolean = true,
+    val stockStatus: String = "In Stock",
+    val lastSyncedAt: String? = null,
+    val freshnessStatus: String? = null,
+    val urlValid: Boolean = true,
+    val isDirectUrl: Boolean = false,
+    val matchConfidence: String = "UNMATCHED"
 ) {
     val isDatasetOffer: Boolean
         get() = available && (rawPrice ?: 0) > 0 && dataSource == "scraped_dataset"
@@ -83,7 +90,10 @@ data class ProductStoreComparison(
     val lowestPrice: Int? = null,
     val savingsPercent: Double? = null,
     val savingsPercentBasis: String? = null,
-    val isDatasetComparison: Boolean = false
+    val isDatasetComparison: Boolean = false,
+    val matchConfidence: String = "UNMATCHED",
+    val matchStatus: String? = null,
+    val matchReason: String? = null
 )
 
 val Product.storeComparison: ProductStoreComparison
@@ -548,6 +558,34 @@ object StoreComparisonRepository {
         val lastDatabaseUpdate = if (storeObj.has("last_database_update") && !storeObj.isNull("last_database_update")) {
             storeObj.optString("last_database_update").ifBlank { null }
         } else null
+        val lastSyncedAt = if (storeObj.has("last_synced_at") && !storeObj.isNull("last_synced_at")) {
+            storeObj.optString("last_synced_at").ifBlank { null }
+        } else lastDatabaseUpdate
+        val freshnessStatus = if (storeObj.has("freshness_status") && !storeObj.isNull("freshness_status")) {
+            storeObj.optString("freshness_status").ifBlank { null }
+        } else null
+        val inStock = if (storeObj.has("in_stock") && !storeObj.isNull("in_stock")) {
+            storeObj.optBoolean("in_stock", true)
+        } else true
+        val stockStatus = if (storeObj.has("stock_status") && !storeObj.isNull("stock_status")) {
+            storeObj.optString("stock_status", if (inStock) "In Stock" else "Out of Stock").ifBlank {
+                if (inStock) "In Stock" else "Out of Stock"
+            }
+        } else if (isAvailable) {
+            if (inStock) "In Stock" else "Out of Stock"
+        } else {
+            "Unavailable"
+        }
+        val urlValid = if (storeObj.has("url_valid") && !storeObj.isNull("url_valid")) {
+            storeObj.optBoolean("url_valid", true)
+        } else !rawBackendUrl.isNullOrBlank()
+        val isDirectUrl = if (storeObj.has("is_direct_url") && !storeObj.isNull("is_direct_url")) {
+            storeObj.optBoolean("is_direct_url", linkType == RetailerLinkType.EXACT_MATCH)
+        } else (linkType == RetailerLinkType.EXACT_MATCH)
+        val storeMatchConfidence = if (storeObj.has("match_confidence") && !storeObj.isNull("match_confidence")) {
+            storeObj.optString("match_confidence", "UNMATCHED").ifBlank { "UNMATCHED" }
+        } else if (isAvailable) "EXACT" else "UNMATCHED"
+        val finalBuyUrl = if (storeObj.has("url_valid") && !urlValid) "" else resolvedUrl
         val platformItemId = if (storeObj.has("platform_item_id") && !storeObj.isNull("platform_item_id")) {
             storeObj.optString("platform_item_id").ifBlank { null }
         } else null
@@ -567,7 +605,7 @@ object StoreComparisonRepository {
             delivery = delivery,
             seller = seller,
             offer = offer,
-            buyUrl = resolvedUrl,
+            buyUrl = finalBuyUrl,
             appPackage = appPackage,
             accentColorHex = accentColor,
             available = isAvailable,
@@ -578,7 +616,14 @@ object StoreComparisonRepository {
             linkType = linkType,
             priceSource = storePriceSource,
             lastDatabaseUpdate = lastDatabaseUpdate,
-            platformItemId = platformItemId
+            platformItemId = platformItemId,
+            inStock = inStock,
+            stockStatus = stockStatus,
+            lastSyncedAt = lastSyncedAt,
+            freshnessStatus = freshnessStatus,
+            urlValid = urlValid,
+            isDirectUrl = isDirectUrl,
+            matchConfidence = storeMatchConfidence
         )
     }
 
@@ -667,7 +712,25 @@ object StoreComparisonRepository {
         )
 
         val compObj = json.optJSONObject("comparison")
-        val hasComparison = rootCompAvailable && compObj != null && compObj.optBoolean("comparison_available", false)
+        val rawHasComparison = rootCompAvailable && compObj != null && compObj.optBoolean("comparison_available", false)
+        val matchConfidence = if (json.has("match_confidence") && !json.isNull("match_confidence")) {
+            json.optString("match_confidence", "UNMATCHED").ifBlank { "UNMATCHED" }
+        } else if (rawHasComparison) {
+            "EXACT"
+        } else {
+            "UNMATCHED"
+        }
+        val matchStatus = if (json.has("match_status") && !json.isNull("match_status")) {
+            json.optString("match_status").ifBlank { null }
+        } else null
+        val matchReason = if (json.has("match_reason") && !json.isNull("match_reason")) {
+            json.optString("match_reason").ifBlank { null }
+        } else null
+
+        val hasComparison = rawHasComparison &&
+                matchConfidence == "EXACT" &&
+                amz.available && flp.available &&
+                amz.inStock && flp.inStock
 
         val cheaperStore: String
         val savings: Int
@@ -755,7 +818,10 @@ object StoreComparisonRepository {
             lowestPrice = lowestPrice,
             savingsPercent = savingsPercent,
             savingsPercentBasis = savingsPercentBasis,
-            isDatasetComparison = isDatasetComparison
+            isDatasetComparison = isDatasetComparison,
+            matchConfidence = matchConfidence,
+            matchStatus = matchStatus,
+            matchReason = matchReason
         )
     }
 
