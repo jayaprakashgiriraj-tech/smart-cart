@@ -53,7 +53,8 @@ data class StorePriceInfo(
     val freshnessStatus: String? = null,
     val urlValid: Boolean = true,
     val isDirectUrl: Boolean = false,
-    val matchConfidence: String = "UNMATCHED"
+    val matchConfidence: String = "UNMATCHED",
+    val currency: String = "INR"
 ) {
     val isDatasetOffer: Boolean
         get() = available && (rawPrice ?: 0) > 0 && dataSource == "scraped_dataset"
@@ -585,6 +586,9 @@ object StoreComparisonRepository {
         val storeMatchConfidence = if (storeObj.has("match_confidence") && !storeObj.isNull("match_confidence")) {
             storeObj.optString("match_confidence", "UNMATCHED").ifBlank { "UNMATCHED" }
         } else if (isAvailable) "EXACT" else "UNMATCHED"
+        val currency = if (storeObj.has("currency") && !storeObj.isNull("currency")) {
+            storeObj.optString("currency", "INR").ifBlank { "INR" }
+        } else "INR"
         val finalBuyUrl = if (storeObj.has("url_valid") && !urlValid) "" else resolvedUrl
         val platformItemId = if (storeObj.has("platform_item_id") && !storeObj.isNull("platform_item_id")) {
             storeObj.optString("platform_item_id").ifBlank { null }
@@ -623,7 +627,8 @@ object StoreComparisonRepository {
             freshnessStatus = freshnessStatus,
             urlValid = urlValid,
             isDirectUrl = isDirectUrl,
-            matchConfidence = storeMatchConfidence
+            matchConfidence = storeMatchConfidence,
+            currency = currency
         )
     }
 

@@ -191,4 +191,113 @@ class ExactComparisonMatchingUnitTest {
         assertFalse(parsed.flipkart.inStock)
         assertEquals("Out of Stock", parsed.flipkart.stockStatus)
     }
+
+    @Test
+    fun defensiveWinnerSuppression_whenBackendClaimsAvailableButStoreOutOfStock() {
+        val amzOos = jsonObj(
+            "available" to true,
+            "price" to 11500,
+            "in_stock" to false,
+            "stock_status" to "Out of Stock",
+            "buy_url" to "https://www.amazon.in/dp/B0FT7T3GZF",
+            "url_valid" to true,
+            "currency" to "INR"
+        )
+        val flpOk = jsonObj(
+            "available" to true,
+            "price" to 12495,
+            "in_stock" to true,
+            "stock_status" to "In Stock",
+            "buy_url" to "https://www.flipkart.com/samsung-galaxy-f07/p/itm351e5b1fba4c1",
+            "url_valid" to true,
+            "currency" to "INR"
+        )
+
+        val rootAmzOos = jsonObj(
+            "status" to "success",
+            "comparison_available" to true,
+            "match_confidence" to "EXACT",
+            "stores" to jsonObj("amazon" to amzOos, "flipkart" to flpOk),
+            "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Amazon", "savings" to 995)
+        )
+        val parsedAmzOos = StoreComparisonRepository.parseJsonComparison(sampleProduct(), rootAmzOos)
+        assertFalse(parsedAmzOos.comparisonAvailable)
+        assertEquals("None", parsedAmzOos.cheaperStore)
+        assertNull(parsedAmzOos.cheaperStoreNullable)
+        assertEquals("INR", parsedAmzOos.amazon.currency)
+
+        val amzOk = jsonObj("available" to true, "price" to 11995, "in_stock" to true, "buy_url" to "https://www.amazon.in/dp/B0FT7T3GZF", "url_valid" to true)
+        val flpOos = jsonObj("available" to true, "price" to 10995, "in_stock" to false, "buy_url" to "https://www.flipkart.com/p/itm1", "url_valid" to true)
+        val rootFlpOos = jsonObj(
+            "status" to "success",
+            "comparison_available" to true,
+            "match_confidence" to "EXACT",
+            "stores" to jsonObj("amazon" to amzOk, "flipkart" to flpOos),
+            "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Flipkart", "savings" to 1000)
+        )
+        val parsedFlpOos = StoreComparisonRepository.parseJsonComparison(sampleProduct(), rootFlpOos)
+        assertFalse(parsedFlpOos.comparisonAvailable)
+        assertEquals("None", parsedFlpOos.cheaperStore)
+
+        val rootBothOos = jsonObj(
+            "status" to "success",
+            "comparison_available" to true,
+            "match_confidence" to "EXACT",
+            "stores" to jsonObj("amazon" to amzOos, "flipkart" to flpOos),
+            "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Flipkart", "savings" to 505)
+        )
+        val parsedBothOos = StoreComparisonRepository.parseJsonComparison(sampleProduct(), rootBothOos)
+        assertFalse(parsedBothOos.comparisonAvailable)
+        assertEquals("None", parsedBothOos.cheaperStore)
+    }
+
+    @Test
+    fun defensiveWinnerSuppression_whenPriceIsZeroOrNull_withExactMatch() {
+        val amzZero = jsonObj("available" to true, "price" to 0, "in_stock" to true, "url_valid" to true)
+        val flpOk = jsonObj("available" to true, "price" to 12495, "in_stock" to true, "url_valid" to true)
+        val parsedZeroAmz = StoreComparisonRepository.parseJsonComparison(
+            sampleProduct(),
+            jsonObj(
+                "status" to "success",
+                "comparison_available" to true,
+                "match_confidence" to "EXACT",
+                "stores" to jsonObj("amazon" to amzZero, "flipkart" to flpOk),
+                "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Amazon", "savings" to 12495)
+            )
+        )
+        assertFalse(parsedZeroAmz.amazon.available)
+        assertFalse(parsedZeroAmz.comparisonAvailable)
+        assertEquals("None", parsedZeroAmz.cheaperStore)
+
+        val amzOk = jsonObj("available" to true, "price" to 11995, "in_stock" to true, "url_valid" to true)
+        val flpZero = jsonObj("available" to true, "price" to 0, "in_stock" to true, "url_valid" to true)
+        val parsedZeroFlp = StoreComparisonRepository.parseJsonComparison(
+            sampleProduct(),
+            jsonObj(
+                "status" to "success",
+                "comparison_available" to true,
+                "match_confidence" to "EXACT",
+                "stores" to jsonObj("amazon" to amzOk, "flipkart" to flpZero),
+                "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Flipkart", "savings" to 11995)
+            )
+        )
+        assertFalse(parsedZeroFlp.flipkart.available)
+        assertFalse(parsedZeroFlp.comparisonAvailable)
+        assertEquals("None", parsedZeroFlp.cheaperStore)
+
+        val amzNull = jsonObj("available" to true, "price" to null, "in_stock" to true, "url_valid" to true)
+        val parsedNullAmz = StoreComparisonRepository.parseJsonComparison(
+            sampleProduct(),
+            jsonObj(
+                "status" to "success",
+                "comparison_available" to true,
+                "match_confidence" to "EXACT",
+                "stores" to jsonObj("amazon" to amzNull, "flipkart" to flpOk),
+                "comparison" to jsonObj("comparison_available" to true, "cheaper_store" to "Flipkart", "savings" to 12495)
+            )
+        )
+        assertFalse(parsedNullAmz.amazon.available)
+        assertFalse(parsedNullAmz.comparisonAvailable)
+        assertEquals("INR", parsedNullAmz.amazon.currency)
+    }
 }
