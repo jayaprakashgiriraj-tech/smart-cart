@@ -42,7 +42,10 @@ private data class StatusBadgeConfig(
 @Composable
 fun AmazonFlipkartCompareCard(
     product: Product,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    comparisonLoader: suspend (Product) -> ProductStoreComparison = {
+        StoreComparisonRepository.getLiveStoreComparison(it)
+    }
 ) {
     val context = LocalContext.current
     var comparison by remember(product.id) {
@@ -50,7 +53,7 @@ fun AmazonFlipkartCompareCard(
     }
 
     LaunchedEffect(product.id) {
-        comparison = StoreComparisonRepository.getLiveStoreComparison(product)
+        comparison = comparisonLoader(product)
     }
 
     Card(
@@ -62,11 +65,9 @@ fun AmazonFlipkartCompareCard(
         val amzAvailable = comparison.amazon.available && (comparison.amazon.rawPrice ?: 0) > 0
         val flpAvailable = comparison.flipkart.available && (comparison.flipkart.rawPrice ?: 0) > 0
 
-        val amzLive = amzAvailable &&
-                !comparison.amazon.isStale &&
+        val amzLive = comparison.amazon.isCurrentPrice &&
                 (comparison.amazon.dataSource == "live_rapidapi" || comparison.amazon.dataSource == "live_amazon_paapi")
-        val flpLive = flpAvailable &&
-                !comparison.flipkart.isStale &&
+        val flpLive = comparison.flipkart.isCurrentPrice &&
                 comparison.flipkart.dataSource == "live_affiliate"
 
         val hasDatasetOffer = comparison.amazon.isDatasetOffer ||
@@ -131,14 +132,14 @@ fun AmazonFlipkartCompareCard(
                 val badge = when {
                     comparison.isLiveComparison || (amzLive && flpLive) ->
                         StatusBadgeConfig("Live", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
+                    comparison.amazon.isStale || comparison.flipkart.isStale ->
+                        StatusBadgeConfig("Outdated", Color(0xFFFFA000), Color(0xFFFFF8E7), Color(0xFFFFECB3), Color(0xFFD97706))
                     hasDatasetOffer && (amzAvailable || flpAvailable) ->
                         StatusBadgeConfig("Scraped Dataset", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
                     amzLive || flpLive ->
                         StatusBadgeConfig("Live", Color(0xFF00C853), Color(0xFFE8F7F2), Color(0xFFC8ECE0), Color(0xFF1A8068))
                     amzAvailable || flpAvailable ->
                         StatusBadgeConfig("Available", Color(0xFF5050F0), Color(0xFFEEF0FF), Color(0xFFD8DCF8), Color(0xFF5050F0))
-                    comparison.amazon.isStale || comparison.flipkart.isStale ->
-                        StatusBadgeConfig("Outdated", Color(0xFFFFA000), Color(0xFFFFF8E7), Color(0xFFFFECB3), Color(0xFFD97706))
                     comparison.status == "offline" ->
                         StatusBadgeConfig("Offline", Color(0xFF8A94A6), Color(0xFFF0F2FA), Color(0xFFE0E4F0), Color(0xFF5A6478))
                     comparison.status == "initial" ->
@@ -180,15 +181,21 @@ fun AmazonFlipkartCompareCard(
             val isExactMatchComparison = comparison.matchConfidence.equals("EXACT", ignoreCase = true)
             val amzInStock = amzAvailable && comparison.amazon.inStock
             val flpInStock = flpAvailable && comparison.flipkart.inStock
+            val amzCurrent = comparison.amazon.isCurrentPrice
+            val flpCurrent = comparison.flipkart.isCurrentPrice
 
             val isTie = comparison.comparisonAvailable &&
                     isExactMatchComparison &&
+                    amzCurrent &&
+                    flpCurrent &&
                     amzInStock &&
                     flpInStock &&
                     comparison.cheaperStore.equals("Tie", ignoreCase = true)
 
             val hasExclusiveWinner = comparison.comparisonAvailable &&
                     isExactMatchComparison &&
+                    amzCurrent &&
+                    flpCurrent &&
                     amzInStock &&
                     flpInStock &&
                     !isTie &&
@@ -197,6 +204,7 @@ fun AmazonFlipkartCompareCard(
 
             val isProbableMatch = amzAvailable && flpAvailable &&
                     comparison.matchConfidence.equals("PROBABLE", ignoreCase = true)
+            val isVariantMismatch = comparison.matchConfidence.equals("VARIANT_MISMATCH", ignoreCase = true)
 
             // Comparison Summary Banner
             when {
@@ -317,6 +325,23 @@ fun AmazonFlipkartCompareCard(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
+                isVariantMismatch -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFFF8E7),
+                        border = BorderStroke(1.dp, Color(0xFFFFECB3))
+                    ) {
+                        Text(
+                            text = comparison.matchReason ?: "Retailer offer variant differs from the selected product. Prices are shown for reference only.",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            fontSize = 11.sp,
+                            color = Color(0xFF92400E),
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 !amzAvailable && !flpAvailable -> {
                     val infoTitle = when (comparison.status) {
                         "offline" -> "Offline Mode"
@@ -397,6 +422,7 @@ fun AmazonFlipkartCompareCard(
             StoreDetailCard(
                 storeInfo = comparison.amazon,
                 isLowest = amzIsLowest,
+                isExactProductMatch = isExactMatchComparison,
                 onBuyClick = {
                     if (amzAvailable && comparison.amazon.buyUrl.isNotBlank()) {
                         StoreComparisonRepository.openStoreProduct(
@@ -415,6 +441,7 @@ fun AmazonFlipkartCompareCard(
             StoreDetailCard(
                 storeInfo = comparison.flipkart,
                 isLowest = flpIsLowest,
+                isExactProductMatch = isExactMatchComparison,
                 onBuyClick = {
                     if (flpAvailable && comparison.flipkart.buyUrl.isNotBlank()) {
                         StoreComparisonRepository.openStoreProduct(
@@ -435,6 +462,7 @@ fun AmazonFlipkartCompareCard(
 private fun StoreDetailCard(
     storeInfo: StorePriceInfo,
     isLowest: Boolean,
+    isExactProductMatch: Boolean,
     onBuyClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -554,7 +582,7 @@ private fun StoreDetailCard(
                             )
                         }
                     } else if (!isStoreAvailable) {
-                        if (storeInfo.isExactMatch) {
+                        if (storeInfo.isExactMatch && isExactProductMatch) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -654,6 +682,15 @@ private fun StoreDetailCard(
                             maxLines = 1,
                             softWrap = false
                         )
+                        if (storeInfo.isStale) {
+                            Text(
+                                text = "Last known · not current",
+                                fontSize = 9.sp,
+                                color = Color(0xFFB45309),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                         if ((storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) || storeInfo.discountPercent.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (storeInfo.originalPrice > (storeInfo.rawPrice ?: 0) && storeInfo.formattedOriginalPrice != "—" && storeInfo.formattedOriginalPrice.isNotBlank()) {
@@ -725,9 +762,9 @@ private fun StoreDetailCard(
 
             // Delivery Info
             val cardDelivery = when {
+                storeInfo.isVariantMismatch || !isExactProductMatch -> "Variant not confirmed · price shown for reference only"
                 isStoreAvailable -> if (storeInfo.delivery.isNotBlank() && storeInfo.delivery != "—") storeInfo.delivery else "Check delivery options on site"
-                storeInfo.isVariantMismatch -> "Product variant differs on store · Current price shown on site"
-                storeInfo.isExactMatch -> "Verified direct product page · Current price shown on site"
+                storeInfo.isExactMatch && isExactProductMatch -> "Verified direct product page · Current price shown on site"
                 else -> "Check current price & offers on site"
             }
 

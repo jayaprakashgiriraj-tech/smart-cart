@@ -7,6 +7,7 @@ import android.widget.Toast
 import com.simats.smartcart.network.AuthNetworkClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -51,6 +52,7 @@ data class StorePriceInfo(
     val stockStatus: String = "In Stock",
     val lastSyncedAt: String? = null,
     val freshnessStatus: String? = null,
+    val offerStatus: String? = null,
     val urlValid: Boolean = true,
     val isDirectUrl: Boolean = false,
     val matchConfidence: String = "UNMATCHED",
@@ -58,6 +60,13 @@ data class StorePriceInfo(
 ) {
     val isDatasetOffer: Boolean
         get() = available && (rawPrice ?: 0) > 0 && dataSource == "scraped_dataset"
+    val isCurrentPrice: Boolean
+        get() = available &&
+                (rawPrice ?: 0) > 0 &&
+                inStock &&
+                !isStale &&
+                freshnessStatus == "recent" &&
+                offerStatus.equals("available", ignoreCase = true)
     val isExactMatch: Boolean
         get() = linkType == RetailerLinkType.EXACT_MATCH
 
@@ -128,7 +137,18 @@ object StoreComparisonRepository {
     )
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val requestLocks = ConcurrentHashMap<String, Mutex>()
     private const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 minutes
+
+    internal fun cacheKeyForProduct(productId: String): String? {
+        return productId.trim().takeIf { it.isNotEmpty() }?.let { "dataset:$it" }
+    }
+
+    private fun requestLockFor(key: String): Mutex {
+        return synchronized(requestLocks) {
+            requestLocks[key] ?: Mutex().also { requestLocks[key] = it }
+        }
+    }
 
     fun clearCache() {
         cache.clear()
@@ -136,7 +156,7 @@ object StoreComparisonRepository {
 
     fun invalidateProductCache(productId: String) {
         cache.remove(productId)
-        cache.remove("dataset:$productId")
+        cacheKeyForProduct(productId)?.let(cache::remove)
     }
 
     fun isAppInstalled(context: Context, packageName: String): Boolean {
@@ -313,58 +333,88 @@ object StoreComparisonRepository {
     }
 
     fun getStoreComparison(product: Product): ProductStoreComparison {
-        val entry = cache[product.id] ?: cache[product.name]
-        if (entry != null && entry.comparison.status != "offline") {
+        val entry = cacheKeyForProduct(product.id)?.let(cache::get)
+        val age = entry?.let { System.currentTimeMillis() - it.timestamp }
+        if (entry != null && entry.comparison.status != "offline" && age != null && age >= 0 && age < CACHE_TTL_MS) {
             return entry.comparison
         }
         return createInitialComparison(product)
     }
 
     suspend fun getLiveStoreComparison(product: Product, forceRefresh: Boolean = false): ProductStoreComparison {
-        return withContext(Dispatchers.IO) {
-            val datasetIdKey = "dataset:${product.id}"
-            val datasetNameKey = "dataset:${product.name}"
-            if (!forceRefresh) {
-                val entry = cache[datasetIdKey] ?: cache[datasetNameKey]
-                if (entry != null) {
-                    val age = System.currentTimeMillis() - entry.timestamp
-                    if (age < CACHE_TTL_MS && entry.comparison.status != "offline") {
-                        return@withContext entry.comparison
-                    }
-                }
-            }
-
-            // Query secure PHP Backend Proxy for dataset-only store comparison (Strictly genuine integrations/compare_prices.php endpoint; legacy mock fallback permanently removed)
-            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
-                val endpoint = "$baseUrl/integrations/compare_prices.php?product_name=${Uri.encode(product.name)}&product_id=${product.id}&source=dataset"
-                try {
-                    val url = URL(endpoint)
-                    val conn = url.openConnection() as HttpURLConnection
-                    conn.connectTimeout = 4000
-                    conn.readTimeout = 4000
-                    conn.requestMethod = "GET"
-
-                    if (conn.responseCode in 200..299) {
-                        val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                        val responseText = reader.use { it.readText() }
-                        val json = JSONObject(responseText)
-                        val comp = parseJsonComparison(product, json)
-                        val cacheEntry = CacheEntry(comp, System.currentTimeMillis())
-                        cache[datasetIdKey] = cacheEntry
-                        cache[datasetNameKey] = cacheEntry
-                        return@withContext comp
-                    }
-                } catch (_: Exception) {
-                    // try next host candidate
-                }
-            }
-
-            // Network failure: Return an honest offline/error state. Never fabricate marketplace prices.
-            return@withContext createNetworkErrorComparison(
-                product,
-                "Live marketplace quotes could not be retrieved. Please verify your connection."
-            )
+        return getLiveStoreComparisonWithFetcher(product, forceRefresh) {
+            fetchDatasetComparisonResponse(it)
         }
+    }
+
+    internal suspend fun getLiveStoreComparisonWithFetcher(
+        product: Product,
+        forceRefresh: Boolean = false,
+        fetchResponse: (Product) -> JSONObject?
+    ): ProductStoreComparison {
+        val cacheKey = cacheKeyForProduct(product.id)
+        val requestStartedAt = System.currentTimeMillis()
+        val requestLock = cacheKey?.let(::requestLockFor)
+
+        return withContext(Dispatchers.IO) {
+            if (requestLock != null) {
+                requestLock.lock()
+            }
+            try {
+                val cachedEntry = cacheKey?.let(cache::get)
+                val age = cachedEntry?.let { System.currentTimeMillis() - it.timestamp }
+                val cachedEntryIsFresh = age != null && age >= 0 && age < CACHE_TTL_MS
+                val fetchedDuringWait = cachedEntry != null && cachedEntry.timestamp >= requestStartedAt
+                if (cachedEntryIsFresh &&
+                    cachedEntry!!.comparison.status != "offline" &&
+                    (!forceRefresh || fetchedDuringWait)
+                ) {
+                    return@withContext cachedEntry.comparison
+                }
+
+                val json = try {
+                    fetchResponse(product)
+                } catch (_: Exception) {
+                    null
+                }
+                if (json == null) {
+                    return@withContext createNetworkErrorComparison(
+                        product,
+                        "Live marketplace quotes could not be retrieved. Please verify your connection."
+                    )
+                }
+
+                val comparison = parseJsonComparison(product, json)
+                if (comparison.status != "offline" && comparison.status != "error") {
+                    cacheKey?.let { cache[it] = CacheEntry(comparison, System.currentTimeMillis()) }
+                }
+                comparison
+            } finally {
+                requestLock?.unlock()
+            }
+        }
+    }
+
+    private fun fetchDatasetComparisonResponse(product: Product): JSONObject? {
+        // Query the existing dataset-only endpoint; provider selection stays on the backend.
+        for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+            val endpoint = "$baseUrl/integrations/compare_prices.php?product_name=${Uri.encode(product.name)}&product_id=${product.id}&source=dataset"
+            try {
+                val url = URL(endpoint)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4000
+                conn.requestMethod = "GET"
+
+                if (conn.responseCode in 200..299) {
+                    val responseText = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    return JSONObject(responseText)
+                }
+            } catch (_: Exception) {
+                // Try the next existing backend candidate.
+            }
+        }
+        return null
     }
 
     // Known variant-mismatched product IDs on Flipkart (from Day 3 verification audit)
@@ -493,13 +543,30 @@ object StoreComparisonRepository {
             if (p > 0) p else null
         } else null
 
-        val isAvailable = available && rawPrice != null && rawPrice > 0
-
         val storeName = storeObj.optString("store_name", defaultStoreName)
         val shortName = storeObj.optString("short_name", defaultShortName)
         val title = storeObj.optString("product_title", product.name).ifBlank { product.name }
         val dataSource = if (storeObj.has("data_source") && !storeObj.isNull("data_source")) storeObj.optString("data_source") else null
-        val isStale = storeObj.optBoolean("is_stale", false)
+        val reportedStatus = if (storeObj.has("status") && !storeObj.isNull("status")) {
+            storeObj.optString("status").ifBlank { null }
+        } else null
+        val parsedFreshnessStatus = if (storeObj.has("freshness_status") && !storeObj.isNull("freshness_status")) {
+            storeObj.optString("freshness_status").ifBlank { null }
+        } else null
+        val freshnessStatus = parsedFreshnessStatus
+            ?: if (available && rawPrice != null) "unknown" else null
+        val hasPositiveAvailablePrice = available && rawPrice != null && rawPrice > 0
+        val isStale = hasPositiveAvailablePrice && (
+                storeObj.optBoolean("is_stale", false) ||
+                        reportedStatus.equals("stale", ignoreCase = true) ||
+                        freshnessStatus != "recent"
+                )
+        val isAvailable = hasPositiveAvailablePrice && !reportedStatus.equals("unavailable", ignoreCase = true)
+        val offerStatus = reportedStatus ?: when {
+            !isAvailable -> "unavailable"
+            isStale -> "stale"
+            else -> "available"
+        }
 
         val formattedPrice = if (isAvailable) {
             storeObj.optString("price_formatted", ProductCatalog.formatIndianRupees(rawPrice!!))
@@ -562,9 +629,6 @@ object StoreComparisonRepository {
         val lastSyncedAt = if (storeObj.has("last_synced_at") && !storeObj.isNull("last_synced_at")) {
             storeObj.optString("last_synced_at").ifBlank { null }
         } else lastDatabaseUpdate
-        val freshnessStatus = if (storeObj.has("freshness_status") && !storeObj.isNull("freshness_status")) {
-            storeObj.optString("freshness_status").ifBlank { null }
-        } else null
         val inStock = if (storeObj.has("in_stock") && !storeObj.isNull("in_stock")) {
             storeObj.optBoolean("in_stock", true)
         } else true
@@ -585,7 +649,7 @@ object StoreComparisonRepository {
         } else (linkType == RetailerLinkType.EXACT_MATCH)
         val storeMatchConfidence = if (storeObj.has("match_confidence") && !storeObj.isNull("match_confidence")) {
             storeObj.optString("match_confidence", "UNMATCHED").ifBlank { "UNMATCHED" }
-        } else if (isAvailable) "EXACT" else "UNMATCHED"
+        } else "UNMATCHED"
         val currency = if (storeObj.has("currency") && !storeObj.isNull("currency")) {
             storeObj.optString("currency", "INR").ifBlank { "INR" }
         } else "INR"
@@ -625,6 +689,7 @@ object StoreComparisonRepository {
             stockStatus = stockStatus,
             lastSyncedAt = lastSyncedAt,
             freshnessStatus = freshnessStatus,
+            offerStatus = offerStatus,
             urlValid = urlValid,
             isDirectUrl = isDirectUrl,
             matchConfidence = storeMatchConfidence,
@@ -681,9 +746,10 @@ object StoreComparisonRepository {
     }
 
     fun parseJsonComparison(product: Product, json: JSONObject): ProductStoreComparison {
-        val status = json.optString("status", "success")
+        val status = json.optString("status", "error").ifBlank { "error" }
+        val responseStatusOk = status.equals("success", ignoreCase = true)
         val message = if (json.has("message") && !json.isNull("message")) json.optString("message") else null
-        val rootCompAvailable = json.optBoolean("comparison_available", false)
+        val rootCompAvailable = responseStatusOk && json.optBoolean("comparison_available", false)
         val rootPriceSource = if (json.has("price_source") && !json.isNull("price_source")) {
             json.optString("price_source").ifBlank { null }
         } else null
@@ -694,7 +760,7 @@ object StoreComparisonRepository {
             json.optString("timestamp_note").ifBlank { null }
         } else null
 
-        val storesObj = json.optJSONObject("stores")
+        val storesObj = if (responseStatusOk) json.optJSONObject("stores") else null
         val amzObj = storesObj?.optJSONObject("amazon")
         val flpObj = storesObj?.optJSONObject("flipkart")
 
@@ -720,7 +786,11 @@ object StoreComparisonRepository {
         val rawHasComparison = rootCompAvailable && compObj != null && compObj.optBoolean("comparison_available", false)
         val matchConfidence = if (json.has("match_confidence") && !json.isNull("match_confidence")) {
             json.optString("match_confidence", "UNMATCHED").ifBlank { "UNMATCHED" }
-        } else if (rawHasComparison) {
+        } else if (
+            rawHasComparison &&
+            amz.matchConfidence.equals("EXACT", ignoreCase = true) &&
+            flp.matchConfidence.equals("EXACT", ignoreCase = true)
+        ) {
             "EXACT"
         } else {
             "UNMATCHED"
@@ -734,8 +804,9 @@ object StoreComparisonRepository {
 
         val hasComparison = rawHasComparison &&
                 matchConfidence == "EXACT" &&
-                amz.available && flp.available &&
-                amz.inStock && flp.inStock
+                amz.matchConfidence.equals("EXACT", ignoreCase = true) &&
+                flp.matchConfidence.equals("EXACT", ignoreCase = true) &&
+                amz.isCurrentPrice && flp.isCurrentPrice
 
         val cheaperStore: String
         val savings: Int

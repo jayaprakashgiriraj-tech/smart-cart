@@ -147,7 +147,8 @@ class DatasetIntegrationUnitTest {
             "success" to true,
             "price_source" to "Scraped Dataset Price",
             "comparison_available" to true,
-            "dataset_updated_at" to "2026-12-07 09:18:25",
+            "match_confidence" to "EXACT",
+            "dataset_updated_at" to "2026-12-11 09:18:25",
             "message" to "Amazon is ₹166 cheaper in the scraped dataset.",
             "product" to jsonObj("base_price_formatted" to "₹11,999"),
             "comparison" to jsonObj(
@@ -167,9 +168,15 @@ class DatasetIntegrationUnitTest {
                     "short_name" to "Amazon",
                     "data_source" to "scraped_dataset",
                     "price_source" to "Scraped Dataset Price",
+                    "status" to "available",
                     "price" to 11999,
                     "price_formatted" to "₹11,999",
+                    "in_stock" to true,
                     "is_cheapest" to true,
+                    "is_stale" to false,
+                    "freshness_status" to "recent",
+                    "last_synced_at" to "2026-12-11 09:18:25",
+                    "match_confidence" to "EXACT",
                     "buy_url" to "https://www.amazon.in/dp/B0FN7QTRPY"
                 ),
                 "flipkart" to jsonObj(
@@ -178,9 +185,15 @@ class DatasetIntegrationUnitTest {
                     "short_name" to "Flipkart",
                     "data_source" to "scraped_dataset",
                     "price_source" to "Scraped Dataset Price",
+                    "status" to "available",
                     "price" to 12165,
                     "price_formatted" to "₹12,165",
+                    "in_stock" to true,
                     "is_cheapest" to false,
+                    "is_stale" to false,
+                    "freshness_status" to "recent",
+                    "last_synced_at" to "2026-12-11 09:18:25",
+                    "match_confidence" to "EXACT",
                     "buy_url" to "https://www.flipkart.com/p/itm0b84fbcd25ac9"
                 )
             )
@@ -203,6 +216,7 @@ class DatasetIntegrationUnitTest {
         val flpCheaperJson = jsonObj(
             "status" to "success",
             "comparison_available" to true,
+            "match_confidence" to "EXACT",
             "price_source" to "Scraped Dataset Price",
             "comparison" to jsonObj(
                 "comparison_available" to true,
@@ -213,8 +227,8 @@ class DatasetIntegrationUnitTest {
                 "verdict" to "Flipkart is ₹451 cheaper"
             ),
             "stores" to jsonObj(
-                "amazon" to jsonObj("available" to true, "data_source" to "scraped_dataset", "price" to 12450, "is_cheapest" to false, "buy_url" to "https://www.amazon.in/dp/B0FVW9B8GQ"),
-                "flipkart" to jsonObj("available" to true, "data_source" to "scraped_dataset", "price" to 11999, "is_cheapest" to true, "buy_url" to "https://www.flipkart.com/p/itm123")
+                "amazon" to jsonObj("available" to true, "status" to "available", "data_source" to "scraped_dataset", "price" to 12450, "is_cheapest" to false, "is_stale" to false, "freshness_status" to "recent", "last_synced_at" to "2026-12-11 09:00:00", "in_stock" to true, "match_confidence" to "EXACT", "buy_url" to "https://www.amazon.in/dp/B0FVW9B8GQ"),
+                "flipkart" to jsonObj("available" to true, "status" to "available", "data_source" to "scraped_dataset", "price" to 11999, "is_cheapest" to true, "is_stale" to false, "freshness_status" to "recent", "last_synced_at" to "2026-12-11 09:00:00", "in_stock" to true, "match_confidence" to "EXACT", "buy_url" to "https://www.flipkart.com/p/itm123")
             )
         )
         val compFlp = StoreComparisonRepository.parseJsonComparison(product, flpCheaperJson)
@@ -225,6 +239,7 @@ class DatasetIntegrationUnitTest {
         val tieJson = jsonObj(
             "status" to "success",
             "comparison_available" to true,
+            "match_confidence" to "EXACT",
             "price_source" to "Scraped Dataset Price",
             "comparison" to jsonObj(
                 "comparison_available" to true,
@@ -235,8 +250,8 @@ class DatasetIntegrationUnitTest {
                 "verdict" to "Same price"
             ),
             "stores" to jsonObj(
-                "amazon" to jsonObj("available" to true, "data_source" to "scraped_dataset", "price" to 12000, "is_cheapest" to true, "buy_url" to "https://www.amazon.in/dp/X"),
-                "flipkart" to jsonObj("available" to true, "data_source" to "scraped_dataset", "price" to 12000, "is_cheapest" to true, "buy_url" to "https://www.flipkart.com/p/Y")
+                "amazon" to jsonObj("available" to true, "status" to "available", "data_source" to "scraped_dataset", "price" to 12000, "is_cheapest" to true, "is_stale" to false, "freshness_status" to "recent", "last_synced_at" to "2026-12-11 09:00:00", "in_stock" to true, "match_confidence" to "EXACT", "buy_url" to "https://www.amazon.in/dp/X"),
+                "flipkart" to jsonObj("available" to true, "status" to "available", "data_source" to "scraped_dataset", "price" to 12000, "is_cheapest" to true, "is_stale" to false, "freshness_status" to "recent", "last_synced_at" to "2026-12-11 09:00:00", "in_stock" to true, "match_confidence" to "EXACT", "buy_url" to "https://www.flipkart.com/p/Y")
             )
         )
         val compTie = StoreComparisonRepository.parseJsonComparison(product, tieJson)
