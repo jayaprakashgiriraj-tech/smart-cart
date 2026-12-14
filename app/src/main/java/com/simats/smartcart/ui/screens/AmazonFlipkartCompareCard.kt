@@ -937,3 +937,85 @@ fun AmazonFlipkartCompareSheet(
         }
     }
 }
+
+@Composable
+fun rememberDatasetStoreComparison(product: Product): ProductStoreComparison {
+    var comparison by remember(product.id) {
+        mutableStateOf(StoreComparisonRepository.getStoreComparison(product))
+    }
+    LaunchedEffect(product.id) {
+        if (comparison.status == "initial") {
+            comparison = StoreComparisonRepository.getLiveStoreComparison(product)
+        }
+    }
+    return comparison
+}
+
+@Composable
+fun QuickStoreComparisonPill(
+    product: Product,
+    modifier: Modifier = Modifier
+) {
+    val storeComp = rememberDatasetStoreComparison(product)
+    val amzOk = storeComp.amazon.available && (storeComp.amazon.rawPrice ?: 0) > 0
+    val flpOk = storeComp.flipkart.available && (storeComp.flipkart.rawPrice ?: 0) > 0
+    val amzText = when {
+        storeComp.status == "initial" && !amzOk -> "..."
+        amzOk -> storeComp.amazon.formattedPrice
+        else -> "Unavailable"
+    }
+    val flpText = when {
+        storeComp.status == "initial" && !flpOk -> "..."
+        flpOk -> storeComp.flipkart.formattedPrice
+        else -> "Unavailable"
+    }
+    val showSavings = storeComp.comparisonAvailable && storeComp.savings > 0
+    val anyStale = (amzOk && storeComp.amazon.isStale) || (flpOk && storeComp.flipkart.isStale)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFFF3F5FC))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Amz $amzText",
+                fontSize = 9.sp,
+                fontWeight = if (storeComp.amazon.isCheapest && showSavings) FontWeight.Bold else FontWeight.Normal,
+                color = if (storeComp.amazon.isCheapest && showSavings) Color(0xFF1A8068) else Color(0xFF5A6478),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(text = " · ", fontSize = 9.sp, color = Color(0xFF9AA4B8))
+            Text(
+                text = "Flp $flpText",
+                fontSize = 9.sp,
+                fontWeight = if (storeComp.flipkart.isCheapest && showSavings) FontWeight.Bold else FontWeight.Normal,
+                color = if (storeComp.flipkart.isCheapest && showSavings) Color(0xFF1A8068) else Color(0xFF5A6478),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        when {
+            showSavings -> Text(
+                text = "Save ${storeComp.savingsFormatted}",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1A8068)
+            )
+            anyStale -> Text(
+                text = "Outdated",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFB45309)
+            )
+        }
+    }
+}

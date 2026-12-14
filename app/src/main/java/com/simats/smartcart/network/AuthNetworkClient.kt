@@ -25,21 +25,11 @@ data class AuthResponse(
 typealias SignUpResponse = AuthResponse
 
 object AuthNetworkClient {
-    // Primary candidate endpoints:
-    // 1. "http://127.0.0.1:8080/smartcart_backend" -> Physical Android phone connected via USB cable (adb reverse)
-    // 2. "http://172.23.48.104/smartcart_backend"  -> Verified active PC LAN IP address on local network
-    // 3. "http://10.0.2.2/smartcart_backend"        -> Android Studio Emulator loopback
-    // 4. "http://10.0.2.2:8080/smartcart_backend"   -> Android Studio Emulator alternative port
+    // Standalone HTTPS ngrok endpoint first; emulator loopback only as secondary local fallback.
+    // USB-only ADB reverse (127.0.0.1:8080) and stale hardcoded LAN IPs are intentionally excluded.
     val CANDIDATE_URLS = listOf(
         "https://oasis-fasting-preflight.ngrok-free.dev/smartcart_backend",
-        "http://127.0.0.1:8080/smartcart_backend",
-        "http://172.23.48.104/smartcart_backend",
-        "http://172.23.48.104:8080/smartcart_backend",
-        "http://172.23.52.172/smartcart_backend",
-        "http://172.23.52.172:8080/smartcart_backend",
-        "http://172.23.49.142/smartcart_backend",
-        "http://10.0.2.2/smartcart_backend",
-        "http://10.0.2.2:8080/smartcart_backend"
+        "http://10.0.2.2/smartcart_backend"
     )
 
     // Current active or manual URL override
@@ -50,6 +40,20 @@ object AuthNetworkClient {
 
     fun getActiveUrl(): String {
         return (customBaseUrl ?: detectedBaseUrl ?: CANDIDATE_URLS.first()).trimEnd('/')
+    }
+
+    fun getPrioritizedCandidateUrls(): List<String> {
+        return (listOfNotNull(
+            customBaseUrl?.trimEnd('/')?.takeIf { it.isNotBlank() },
+            detectedBaseUrl?.trimEnd('/')?.takeIf { it.isNotBlank() }
+        ) + CANDIDATE_URLS).distinct()
+    }
+
+    fun markDetectedBaseUrl(baseUrl: String) {
+        val clean = baseUrl.trimEnd('/')
+        if (clean.isNotBlank()) {
+            detectedBaseUrl = clean
+        }
     }
 
     suspend fun registerUser(name: String, email: String, password: String): AuthResponse {
@@ -176,7 +180,7 @@ object AuthNetworkClient {
         }
 
         // Try candidate URLs in order
-        for (baseUrl in CANDIDATE_URLS) {
+        for (baseUrl in getPrioritizedCandidateUrls()) {
             val cleanBase = baseUrl.trimEnd('/')
             if (cleanBase == preferred) continue
             val fullUrl = "$cleanBase/$cleanEndpoint"
@@ -335,7 +339,7 @@ object AuthNetworkClient {
         val preferred = customBaseUrl?.trimEnd('/') ?: detectedBaseUrl?.trimEnd('/')
         val candidates = buildList {
             if (preferred != null) add(preferred)
-            for (c in CANDIDATE_URLS) {
+            for (c in getPrioritizedCandidateUrls()) {
                 val clean = c.trimEnd('/')
                 if (clean != preferred) add(clean)
             }
@@ -401,7 +405,7 @@ object AuthNetworkClient {
             detectedBaseUrl = null
         }
 
-        for (baseUrl in CANDIDATE_URLS) {
+        for (baseUrl in getPrioritizedCandidateUrls()) {
             val cleanBase = baseUrl.trimEnd('/')
             if (cleanBase == preferred) continue
             val fullUrl = "$cleanBase/$cleanEndpoint"

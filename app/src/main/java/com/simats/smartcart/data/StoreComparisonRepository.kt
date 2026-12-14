@@ -396,22 +396,41 @@ object StoreComparisonRepository {
     }
 
     private fun fetchDatasetComparisonResponse(product: Product): JSONObject? {
-        // Query the existing dataset-only endpoint; provider selection stays on the backend.
-        for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+        // Query the existing dataset-only endpoint, prioritizing active/ngrok HTTPS URL; provider selection stays on the backend.
+        for (baseUrl in AuthNetworkClient.getPrioritizedCandidateUrls()) {
             val endpoint = "$baseUrl/integrations/compare_prices.php?product_name=${Uri.encode(product.name)}&product_id=${product.id}&source=dataset"
-            try {
-                val url = URL(endpoint)
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 4000
-                conn.readTimeout = 4000
-                conn.requestMethod = "GET"
+            val maxAttempts = if (baseUrl.startsWith("https://")) 2 else 1
+            for (attempt in 1..maxAttempts) {
+                var conn: HttpURLConnection? = null
+                try {
+                    val url = URL(endpoint)
+                    conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.requestMethod = "GET"
+                    conn.setRequestProperty("Accept", "application/json")
+                    if (url.host.contains("ngrok", ignoreCase = true)) {
+                        conn.setRequestProperty("ngrok-skip-browser-warning", "true")
+                    }
 
-                if (conn.responseCode in 200..299) {
-                    val responseText = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-                    return JSONObject(responseText)
+                    val statusCode = conn.responseCode
+                    if (statusCode in 200..299) {
+                        val contentType = conn.contentType.orEmpty()
+                        val responseText = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }.trim()
+                        if (contentType.contains("text/html", ignoreCase = true) || !responseText.startsWith("{")) {
+                            break
+                        }
+                        val json = JSONObject(responseText)
+                        AuthNetworkClient.markDetectedBaseUrl(baseUrl)
+                        return json
+                    } else if (statusCode < 500) {
+                        break
+                    }
+                } catch (_: Exception) {
+                    // Retry once on transient socket/network failure for HTTPS; otherwise move to next candidate.
+                } finally {
+                    conn?.disconnect()
                 }
-            } catch (_: Exception) {
-                // Try the next existing backend candidate.
             }
         }
         return null

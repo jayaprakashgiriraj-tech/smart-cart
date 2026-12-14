@@ -66,9 +66,11 @@ internal fun isShoppingDiscoveryQuery(raw: String): Boolean {
 
     val hasPriceSignal = Regex("""(?:under|below|less than|within|above|over|between|budget|₹|\brs\.?|\d+\s*k\b)""").containsMatchIn(q)
     val hasDiscoveryVerb = Regex("""\b(?:need|want|find|show|search|recommend|suggest|looking for|buy|get me|all available|best|top|cheapest)\b""").containsMatchIn(q)
-    val hasCatalogEntity = Regex("""\b(?:mobile|mobiles|phone|phones|smartphone|smartphones|laptop|laptops|headphone|headphones|earphone|earphones|earbud|earbuds|speaker|speakers|watch|watches|tv|fridge|samsung|apple|iphone|vivo|oppo|realme|redmi|xiaomi|oneplus|motorola|jbl|boat|sony|dell|hp|lenovo|asus|5g|ram)\b""").containsMatchIn(q)
+    val hasCatalogEntity = Regex("""\b(?:mobile|mobiles|phone|phones|smartphone|smartphones|laptop|laptops|headphone|headphones|headset|headsets|earphone|earphones|earbud|earbuds|speaker|speakers|neckband|soundbar|watch|watches|tv|fridge|tablet|samsung|apple|iphone|vivo|oppo|realme|redmi|xiaomi|oneplus|motorola|moto|poco|iqoo|nothing|google|jbl|boat|sony|zebronics|noise|ptron|boult|goboult|skullcandy|jabra|lava|dell|hp|lenovo|asus|acer|msi|primebook|narzo|5g|ram)\b""").containsMatchIn(q)
+    val wordCount = q.split(Regex("""\s+""")).count { it.isNotBlank() }
+    val isConversationalQuestion = Regex("""^(?:what|why|how|when|where|who|can you|could you|tell me|explain|is it|should i)\b""").containsMatchIn(q)
 
-    return hasPriceSignal || (hasDiscoveryVerb && hasCatalogEntity)
+    return hasPriceSignal || (hasDiscoveryVerb && hasCatalogEntity) || (hasCatalogEntity && wordCount <= 4 && !isConversationalQuestion)
 }
 
 internal fun formatInterpretedFiltersSummary(filters: AiParsedFilters?): String {

@@ -162,15 +162,18 @@ object SavedComparisonRepository {
             val userId = user?.id ?: 10
             val email = user?.email ?: "jayaprakashgiriraj@gmail.com"
 
-            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+            for (baseUrl in AuthNetworkClient.getPrioritizedCandidateUrls()) {
                 try {
                     val url = URL("$baseUrl/comparisons/save.php")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 3000
-                        readTimeout = 3000
+                        connectTimeout = 5000
+                        readTimeout = 5000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
+                        if (url.host.contains("ngrok", ignoreCase = true)) {
+                            setRequestProperty("ngrok-skip-browser-warning", "true")
+                        }
                     }
 
                     val json = JSONObject().apply {
@@ -202,15 +205,18 @@ object SavedComparisonRepository {
             val userId = user?.id ?: 10
             val email = user?.email ?: "jayaprakashgiriraj@gmail.com"
 
-            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+            for (baseUrl in AuthNetworkClient.getPrioritizedCandidateUrls()) {
                 try {
                     val url = URL("$baseUrl/comparisons/remove.php")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 3000
-                        readTimeout = 3000
+                        connectTimeout = 5000
+                        readTimeout = 5000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
+                        if (url.host.contains("ngrok", ignoreCase = true)) {
+                            setRequestProperty("ngrok-skip-browser-warning", "true")
+                        }
                     }
 
                     val json = JSONObject().apply {
@@ -241,13 +247,16 @@ object SavedComparisonRepository {
             val userId = user?.id ?: 10
             val email = user?.email ?: "jayaprakashgiriraj@gmail.com"
 
-            for (baseUrl in AuthNetworkClient.CANDIDATE_URLS) {
+            for (baseUrl in AuthNetworkClient.getPrioritizedCandidateUrls()) {
                 try {
                     val url = URL("$baseUrl/comparisons/saved.php?user_id=$userId&email=${java.net.URLEncoder.encode(email, "UTF-8")}")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
-                        connectTimeout = 3000
-                        readTimeout = 3000
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        if (url.host.contains("ngrok", ignoreCase = true)) {
+                            setRequestProperty("ngrok-skip-browser-warning", "true")
+                        }
                     }
 
                     if (conn.responseCode in 200..299) {

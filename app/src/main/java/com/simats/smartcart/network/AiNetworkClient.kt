@@ -184,6 +184,9 @@ object AiNetworkClient {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
+                    if (url.host.contains("ngrok", ignoreCase = true)) {
+                        setRequestProperty("ngrok-skip-browser-warning", "true")
+                    }
                 }
 
                 OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
@@ -316,6 +319,9 @@ object AiNetworkClient {
                     connectTimeout = 4000
                     readTimeout = 7000
                     setRequestProperty("Accept", "application/json")
+                    if (url.host.contains("ngrok", ignoreCase = true)) {
+                        setRequestProperty("ngrok-skip-browser-warning", "true")
+                    }
                 }
                 if (conn.responseCode in 200..299) {
                     return@withContext BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
@@ -516,6 +522,9 @@ object AiNetworkClient {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
+                    if (url.host.contains("ngrok", ignoreCase = true)) {
+                        setRequestProperty("ngrok-skip-browser-warning", "true")
+                    }
                 }
                 OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
                     writer.write(payload.toString())

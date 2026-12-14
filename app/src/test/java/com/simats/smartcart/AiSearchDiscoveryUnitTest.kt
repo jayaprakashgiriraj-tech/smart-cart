@@ -44,9 +44,18 @@ class AiSearchDiscoveryUnitTest {
         assertTrue(isShoppingDiscoveryQuery("I need a laptop with 16GB RAM under 60000"))
         assertTrue(isShoppingDiscoveryQuery("Best JBL headphones below 3000"))
         assertTrue(isShoppingDiscoveryQuery("Show all available Vivo 5G phones"))
+        // Bare brand & product discovery queries (Phase 2L)
+        assertTrue(isShoppingDiscoveryQuery("Moto"))
+        assertTrue(isShoppingDiscoveryQuery("Motorola"))
+        assertTrue(isShoppingDiscoveryQuery("iPhone"))
+        assertTrue(isShoppingDiscoveryQuery("Redmi"))
+        assertTrue(isShoppingDiscoveryQuery("Realme"))
+        assertTrue(isShoppingDiscoveryQuery("Samsung"))
+        assertTrue(isShoppingDiscoveryQuery("Show me Moto"))
 
         // Conversational / compare prompts stay routed to AI Chat
         assertFalse(isShoppingDiscoveryQuery("Compare Samsung Galaxy S23 vs OnePlus 12R"))
+        assertFalse(isShoppingDiscoveryQuery("What is the difference between Moto and Redmi?"))
         assertFalse(isShoppingDiscoveryQuery("Hi, how can you help me?"))
         assertFalse(isShoppingDiscoveryQuery(""))
     }
